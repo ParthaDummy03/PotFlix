@@ -239,7 +239,7 @@ fun SettingsScreen(
                                         )
                                     }
                                     Text(
-                                        if (endpoint.hasMediaContent) "Catalog source" else "Not selected for catalog",
+                                        if (endpoint.hasMediaContent) "Media detected" else "Status only",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = if (endpoint.hasMediaContent) Color(0xFF35C66B) else Color.LightGray
                                     )
