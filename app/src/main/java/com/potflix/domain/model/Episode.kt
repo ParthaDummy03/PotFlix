@@ -7,7 +7,8 @@ data class Episode(
     val number: Int? = null,
     val quality: String? = null,
     val overview: String? = null,
-    val stillPath: String? = null
+    val stillPath: String? = null,
+    val alternativeUrls: List<String> = emptyList()
 )
 
 data class Season(
