@@ -29,7 +29,7 @@ data class MovieWithDetails(
         // Pick the highest quality video
         val sortedVideos = videos.sortedByDescending { 
             when(it.quality?.lowercase()) {
-                "4k" -> 4
+                "4k", "2160p" -> 4
                 "1080p" -> 3
                 "720p" -> 2
                 "480p" -> 1
