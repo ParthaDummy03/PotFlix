@@ -24,6 +24,13 @@ data class BdixEndpoint(
 
 @Singleton
 class BdixServerManager @Inject constructor() {
+    private val sourceClient = OkHttpClient.Builder()
+        .connectTimeout(8, TimeUnit.SECONDS)
+        .readTimeout(12, TimeUnit.SECONDS)
+        .callTimeout(20, TimeUnit.SECONDS)
+        .followRedirects(true)
+        .build()
+
     private val client = OkHttpClient.Builder()
         .connectTimeout(2500, TimeUnit.MILLISECONDS)
         .readTimeout(2500, TimeUnit.MILLISECONDS)
@@ -37,39 +44,44 @@ class BdixServerManager @Inject constructor() {
             .header("User-Agent", "PotFlix-Android")
             .build()
 
-        val sourceFiles = client.newCall(listRequest).execute().use { response ->
+        val sourceFiles = sourceClient.newCall(listRequest).execute().use { response ->
             if (!response.isSuccessful) error("BDIX source list returned HTTP ${response.code}")
             val array = JSONArray(response.body?.string().orEmpty())
             (0 until array.length()).map { array.getJSONObject(it).getString("url") }
         }
 
         val endpoints = sourceFiles.flatMap { source ->
-            val request = Request.Builder()
-                .url("$RAW_BASE/$source")
-                .header("User-Agent", "PotFlix-Android")
-                .build()
-            val text = client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) ""
-                else response.body?.string().orEmpty()
-            }
-            URL_REGEX.findAll(text).mapNotNull { match ->
-                val url = match.value.trimEnd(',', ')', ']', '.', ';')
-                val parsed = runCatching { java.net.URI(url) }.getOrNull() ?: return@mapNotNull null
-                if (parsed.scheme !in listOf("http", "https") || parsed.host.isNullOrBlank()) return@mapNotNull null
-                val normalized = if (parsed.rawQuery == null && parsed.rawFragment == null) {
-                    url.trimEnd('/') + "/"
-                } else {
-                    url
+            runCatching {
+                val request = Request.Builder()
+                    .url("$RAW_BASE/$source")
+                    .header("User-Agent", "PotFlix-Android")
+                    .build()
+                sourceClient.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) return@use emptyList()
+                    URL_REGEX.findAll(response.body?.string().orEmpty()).mapNotNull { match ->
+                        val url = match.value.trimEnd(',', ')', ']', '.', ';')
+                        val parsed = runCatching { java.net.URI(url) }.getOrNull()
+                            ?: return@mapNotNull null
+                        if (parsed.scheme !in listOf("http", "https") || parsed.host.isNullOrBlank()) {
+                            return@mapNotNull null
+                        }
+                        val normalized = if (parsed.rawQuery == null && parsed.rawFragment == null) {
+                            url.trimEnd('/') + "/"
+                        } else url
+                        BdixEndpoint(
+                            name = parsed.host.removePrefix("www."),
+                            url = normalized,
+                            source = source
+                        )
+                    }.toList()
                 }
-                BdixEndpoint(
-                    name = parsed.host.removePrefix("www."),
-                    url = normalized,
-                    source = source
-                )
-            }.toList()
+            }.getOrElse { error ->
+                android.util.Log.w("BdixServerManager", "Could not load BDIX source $source", error)
+                emptyList()
+            }
         }.distinctBy { it.url }
 
-        val semaphore = Semaphore(12)
+        val semaphore = Semaphore(24)
         coroutineScope {
             endpoints.map { endpoint ->
                 async(Dispatchers.IO) {
