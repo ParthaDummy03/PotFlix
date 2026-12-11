@@ -42,6 +42,17 @@ fun SettingsScreen(
     var showBdixDialog by remember { mutableStateOf(false) }
     val bdixServers by viewModel.bdixServers.collectAsState()
     val isScanningBdix by viewModel.isScanningBdix.collectAsState()
+    var bdixCategoryFilter by remember { mutableStateOf("All") }
+    fun endpointCategory(endpoint: com.potflix.data.remote.BdixEndpoint): String {
+        val label = (endpoint.name + " " + endpoint.url).lowercase()
+        return when {
+            "anime" in label -> "Anime"
+            listOf("tv", "series", "web", "live", "plex", "emby").any { it in label } -> "Web"
+            else -> "Streaming"
+        }
+    }
+    val filteredBdixServers = if (bdixCategoryFilter == "All") bdixServers
+        else bdixServers.filter { endpointCategory(it) == bdixCategoryFilter }
     
     LaunchedEffect(toastMessage) {
         toastMessage?.let {
@@ -265,6 +276,18 @@ fun SettingsScreen(
                     if (isScanningBdix) {
                         LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                     }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        listOf("All", "Streaming", "Anime", "Web").forEach { category ->
+                            FilterChip(
+                                selected = bdixCategoryFilter == category,
+                                onClick = { bdixCategoryFilter = category },
+                                label = { Text(category) }
+                            )
+                        }
+                    }
                     Spacer(modifier = Modifier.height(8.dp))
                     if (bdixServers.isEmpty() && !isScanningBdix) {
                         Text("No scan results yet. Tap Deep Scan All.")
@@ -272,7 +295,7 @@ fun SettingsScreen(
                         LazyColumn(
                             modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp)
                         ) {
-                            items(bdixServers, key = { it.url }) { endpoint ->
+                            items(filteredBdixServers, key = { it.url }) { endpoint ->
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
