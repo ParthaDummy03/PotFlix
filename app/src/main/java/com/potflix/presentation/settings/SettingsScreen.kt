@@ -75,37 +75,6 @@ fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             item {
-                SettingsSectionTitle("Account")
-            }
-            
-            item {
-                val email by viewModel.currentUserEmail.collectAsState(initial = null)
-                
-                if (email != null) {
-                    SettingsClickableItem(
-                        icon = androidx.compose.material.icons.Icons.Default.Info,
-                        title = "Logged in as",
-                        subtitle = email!!,
-                        onClick = {}
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    SettingsClickableItem(
-                        icon = androidx.compose.material.icons.Icons.Default.Delete,
-                        title = "Log Out",
-                        subtitle = "Sign out of your account",
-                        onClick = { viewModel.logout() }
-                    )
-                } else {
-                    SettingsClickableItem(
-                        icon = androidx.compose.material.icons.Icons.Default.Info,
-                        title = "Login / Create Account",
-                        subtitle = "Sync your watchlist across devices",
-                        onClick = { navController.navigate(com.potflix.presentation.navigation.Screen.Login.route) }
-                    )
-                }
-            }
-            
-            item {
                 Spacer(modifier = Modifier.height(16.dp))
                 SettingsSectionTitle("Server Configuration")
             }
@@ -114,7 +83,7 @@ fun SettingsScreen(
                 SettingsClickableItem(
                     icon = Icons.Default.Settings,
                     title = "Content Server",
-                    subtitle = "Scan and select ISP-reachable BDIX media servers",
+                    subtitle = "Scan and combine movies and series from all reachable content sources",
                     onClick = {
                         showBdixDialog = true
                         if (bdixServers.isEmpty()) viewModel.scanBdixServers()
@@ -293,10 +262,6 @@ fun SettingsScreen(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clickable(enabled = endpoint.isReachable && endpoint.hasMediaContent) {
-                                            viewModel.selectBdixServer(endpoint)
-                                            showBdixDialog = false
-                                        }
                                         .padding(vertical = 9.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
@@ -318,20 +283,11 @@ fun SettingsScreen(
                                             }
                                         )
                                     }
-                                    if (activeServer.type == com.potflix.data.local.preferences.ServerType.BDIX &&
-                                        activeServer.baseUrl == endpoint.url
-                                    ) {
-                                        RadioButton(selected = true, onClick = null)
-                                    } else {
-                                        RadioButton(
-                                            selected = false,
-                                            enabled = endpoint.isReachable && endpoint.hasMediaContent,
-                                            onClick = {
-                                                viewModel.selectBdixServer(endpoint)
-                                                showBdixDialog = false
-                                            }
-                                        )
-                                    }
+                                    Text(
+                                        if (endpoint.hasMediaContent) "Catalog source" else "Not selected for catalog",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (endpoint.hasMediaContent) Color(0xFF35C66B) else Color.LightGray
+                                    )
                                 }
                                 Divider(color = Color.White.copy(alpha = 0.08f))
                             }
