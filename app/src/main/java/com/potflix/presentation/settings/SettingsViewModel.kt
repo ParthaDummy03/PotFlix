@@ -76,14 +76,14 @@ class SettingsViewModel @Inject constructor(
                 _bdixServers.value = bdixServerManager.scanAll()
                 val onlineServers = _bdixServers.value.filter { it.isReachable }
                 val fastest = onlineServers.minByOrNull { it.latencyMs ?: Long.MAX_VALUE }
-                if (fastest != null && (
-                    serverPreferences.activeServer.value.type != com.potflix.data.local.preferences.ServerType.BDIX ||
-                    serverPreferences.activeServer.value.baseUrl != fastest.url
-                )) {
+                if (fastest != null && !serverPreferences.isInitialBdixScanCompleted() &&
+                    serverPreferences.activeServer.value.type != com.potflix.data.local.preferences.ServerType.BDIX
+                ) {
                     serverPreferences.setBdixServer(fastest.name, fastest.url)
                     syncDatabase()
                     _showRestartDialog.value = true
                 }
+                serverPreferences.setInitialBdixScanCompleted(true)
                 _toastMessage.value = "BDIX scan complete: ${onlineServers.size} reachable of ${_bdixServers.value.size}. Fastest: ${fastest?.name ?: "none"}"
             } catch (e: Exception) {
                 _toastMessage.value = "BDIX scan failed: ${e.message ?: "Unknown error"}"
@@ -96,6 +96,7 @@ class SettingsViewModel @Inject constructor(
     fun selectBdixServer(endpoint: com.potflix.data.remote.BdixEndpoint) {
         if (!endpoint.isReachable) return
         serverPreferences.setBdixServer(endpoint.name, endpoint.url)
+        serverPreferences.setInitialBdixScanCompleted(true)
         _toastMessage.value = "Selected ${endpoint.name}. Syncing content database..."
         syncDatabase()
         _showRestartDialog.value = true
