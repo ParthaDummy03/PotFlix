@@ -15,6 +15,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
 import com.potflix.util.DownloadHelper
 import javax.inject.Inject
 
@@ -127,11 +131,20 @@ class DetailViewModel @Inject constructor(
                         episodes = episodes.values.toList()
                     )
                 }.sortedBy { it.number }
-                _seasons.value = rawSeasons
+                val rankedSeasons = rawSeasons.map { season ->
+                    season.copy(episodes = season.episodes.map { episode ->
+                        val orderedUrls = rankSourceUrls(listOf(episode.url) + episode.alternativeUrls)
+                        episode.copy(
+                            url = orderedUrls.firstOrNull() ?: episode.url,
+                            alternativeUrls = orderedUrls.drop(1)
+                        )
+                    })
+                }
+                _seasons.value = rankedSeasons
 
                 val lastUrl = _lastPlayedEpisodeUrl.value
                 if (lastUrl != null) {
-                    val seasonIdx = rawSeasons.indexOfFirst { season ->
+                    val seasonIdx = rankedSeasons.indexOfFirst { season ->
                         season.episodes.any { it.url == lastUrl || lastUrl in it.alternativeUrls }
                     }
                     if (seasonIdx != -1) _selectedSeasonIndex.value = seasonIdx
@@ -207,4 +220,26 @@ class DetailViewModel @Inject constructor(
             android.widget.Toast.makeText(context, "Download started: $title", android.widget.Toast.LENGTH_SHORT).show()
         }
     }
+    private suspend fun rankSourceUrls(urls: List<String>): List<String> = withContext(Dispatchers.IO) {
+        coroutineScope {
+            urls.distinct().map { sourceUrl ->
+                async {
+                    val latency = runCatching {
+                        val connection = java.net.URL(sourceUrl).openConnection() as java.net.HttpURLConnection
+                        connection.requestMethod = "HEAD"
+                        connection.connectTimeout = 1500
+                        connection.readTimeout = 1800
+                        val started = System.nanoTime()
+                        connection.connect()
+                        connection.responseCode
+                        val elapsed = (System.nanoTime() - started) / 1_000_000
+                        connection.disconnect()
+                        elapsed
+                    }.getOrDefault(Long.MAX_VALUE)
+                    sourceUrl to latency
+                }
+            }.awaitAll().sortedBy { it.second }.map { it.first }
+        }
+    }
+
 }
