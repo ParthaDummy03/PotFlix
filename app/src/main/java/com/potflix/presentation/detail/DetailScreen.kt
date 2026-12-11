@@ -263,31 +263,31 @@ fun DetailScreen(
 
                         if (isVideoUrl) {
                             Text("Available quality", fontWeight = FontWeight.SemiBold)
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    FilterChip(
-                                        selected = selectedVideoUrl == movie?.url,
-                                        onClick = { selectedVideoUrl = movie?.url.orEmpty() },
-                                        label = { Text("AUTO") }
-                                    )
-                                    videoSources.sortedByDescending { source ->
-                                        when (source.quality.lowercase()) {
-                                            "1080p" -> 3
-                                            "720p" -> 2
-                                            "480p" -> 1
-                                            else -> 0
-                                        }
-                                    }.forEach { source ->
-                                        FilterChip(
-                                            selected = selectedVideoUrl == source.url,
-                                            onClick = { selectedVideoUrl = source.url },
-                                            label = { Text(source.quality.uppercase()) }
-                                        )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                FilterChip(
+                                    selected = selectedVideoUrl == movie?.url,
+                                    onClick = { selectedVideoUrl = movie?.url.orEmpty() },
+                                    label = { Text("AUTO") }
+                                )
+                                videoSources.sortedByDescending { source ->
+                                    when (source.quality.lowercase()) {
+                                        "1080p" -> 3
+                                        "720p" -> 2
+                                        "480p" -> 1
+                                        else -> 0
                                     }
+                                }.forEach { source ->
+                                    FilterChip(
+                                        selected = selectedVideoUrl == source.url,
+                                        onClick = { selectedVideoUrl = source.url },
+                                        label = { Text(source.quality.uppercase()) }
+                                    )
                                 }
+                            }
                             Spacer(modifier = Modifier.height(10.dp))
                             var playBtnFocused by remember { mutableStateOf(false) }
                             Button(
