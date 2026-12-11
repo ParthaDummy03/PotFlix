@@ -56,7 +56,11 @@ class BdixServerManager @Inject constructor() {
                 val url = match.value.trimEnd(',', ')', ']', '.', ';')
                 val parsed = runCatching { java.net.URI(url) }.getOrNull() ?: return@mapNotNull null
                 if (parsed.scheme !in listOf("http", "https") || parsed.host.isNullOrBlank()) return@mapNotNull null
-                val normalized = url.trimEnd('/') + "/"
+                val normalized = if (parsed.rawQuery == null && parsed.rawFragment == null) {
+                    url.trimEnd('/') + "/"
+                } else {
+                    url
+                }
                 BdixEndpoint(
                     name = parsed.host.removePrefix("www."),
                     url = normalized,
