@@ -1,6 +1,6 @@
 package com.potflix.data.local.preferences
 
-enum class ServerType { FTP, ALIST }
+enum class ServerType { FTP, ALIST, BDIX }
 
 data class ServerConfig(
     val id: String,
