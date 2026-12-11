@@ -203,7 +203,7 @@ class BdixServerManager @Inject constructor() {
         private val URL_REGEX = Regex("https?://[^\\s\\\"'<>]+", RegexOption.IGNORE_CASE)
         private val HREF_REGEX = Regex("(?i)href\\s*=\\s*[\"']([^\"']+)[\"']")
         private val MEDIA_FILE_REGEX = Regex("(?i)\\.(mkv|mp4|avi|mov|m4v|webm|ts|mpg|mpeg)(?:[?#]|$)")
-        private val MEDIA_FOLDER_REGEX = Regex("(?i)(movie|movies|film|films|series|tv.?shows|web.?series|drama|video)")
+        private val MEDIA_FOLDER_REGEX = Regex("(?i)(movie|movies|film|films|series|tv.?shows|web.?series|drama|video|\\b(19|20)\\d{2}\\b)")
         private val EXCLUDED_HOSTS = listOf(
             "facebook.com", "instagram.com", "tiktok.com", "youtube.com",
             "blogspot.com", "wordpress.com", "wixsite.com", "yolasite.com", "webs.com"
