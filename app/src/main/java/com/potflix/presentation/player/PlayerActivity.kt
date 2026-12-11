@@ -68,6 +68,7 @@ class PlayerActivity : ComponentActivity() {
         val streamUrl = intent.getStringExtra("streamUrl") ?: return
         val title = intent.getStringExtra("title") ?: "Video"
         val playbackPosition = intent.getLongExtra("playbackPosition", 0L)
+        val fallbackUrls = intent.getStringArrayListExtra("fallbackUrls")?.toList().orEmpty()
 
         setContent {
             PotFlixTheme {
@@ -76,6 +77,7 @@ class PlayerActivity : ComponentActivity() {
                     streamUrl = streamUrl, 
                     title = title, 
                     playbackPosition = playbackPosition,
+                    fallbackUrls = fallbackUrls,
                     isPipMode = _isInPipMode.value,
                     movieRepository = movieRepository
                 )
@@ -105,6 +107,7 @@ fun VlcVideoPlayer(
     streamUrl: String, 
     title: String, 
     playbackPosition: Long = 0L,
+    fallbackUrls: List<String> = emptyList(),
     isPipMode: Boolean = false,
     movieRepository: com.potflix.domain.repository.MovieRepository? = null
 ) {
@@ -114,6 +117,11 @@ fun VlcVideoPlayer(
     var seasons by remember { mutableStateOf<List<com.potflix.domain.model.Season>>(emptyList()) }
     var currentStreamUrl by remember { mutableStateOf(streamUrl) }
     var currentTitle by remember { mutableStateOf(title) }
+    val remainingFallbackUrls = remember(streamUrl, fallbackUrls) {
+        androidx.compose.runtime.mutableStateListOf<String>().apply {
+            addAll(fallbackUrls.filter { it.isNotBlank() && it != streamUrl }.distinct())
+        }
+    }
     var showEpisodesPanel by remember { mutableStateOf(false) }
 
     LaunchedEffect(movieUrl) {
@@ -234,6 +242,19 @@ fun VlcVideoPlayer(
                 }
                 MediaPlayer.Event.Buffering -> isBuffering = event.buffering < 100f
                 MediaPlayer.Event.Paused -> isPlaying = false
+                MediaPlayer.Event.EncounteredError -> {
+                    val nextSource = remainingFallbackUrls.removeFirstOrNull()
+                    if (nextSource != null) {
+                        android.util.Log.w("PotFlixPlayer", "Current source failed; trying fallback: $nextSource")
+                        currentStreamUrl = nextSource
+                        currentTitle = "$title (alternate source)"
+                        isBuffering = true
+                        isPlaying = true
+                    } else {
+                        isBuffering = false
+                        android.widget.Toast.makeText(context, "All available sources failed.", android.widget.Toast.LENGTH_LONG).show()
+                    }
+                }
                 MediaPlayer.Event.TimeChanged -> currentTime = mediaPlayer.time
                 MediaPlayer.Event.LengthChanged -> totalDuration = mediaPlayer.length
             }
