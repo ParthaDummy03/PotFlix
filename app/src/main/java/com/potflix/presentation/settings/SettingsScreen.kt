@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
@@ -38,6 +39,9 @@ fun SettingsScreen(
 
     val activeServer by viewModel.activeServer.collectAsState()
     var showServerDialog by remember { mutableStateOf(false) }
+    var showBdixDialog by remember { mutableStateOf(false) }
+    val bdixServers by viewModel.bdixServers.collectAsState()
+    val isScanningBdix by viewModel.isScanningBdix.collectAsState()
     
     LaunchedEffect(toastMessage) {
         toastMessage?.let {
@@ -106,6 +110,18 @@ fun SettingsScreen(
                     title = "Content Server",
                     subtitle = activeServer.name,
                     onClick = { showServerDialog = true }
+                )
+            }
+
+            item {
+                SettingsClickableItem(
+                    icon = Icons.Default.Settings,
+                    title = "BDIX Servers",
+                    subtitle = "Scan ISP-reachable FTP and media endpoints",
+                    onClick = {
+                        showBdixDialog = true
+                        if (bdixServers.isEmpty()) viewModel.scanBdixServers()
+                    }
                 )
             }
             
@@ -221,6 +237,90 @@ fun SettingsScreen(
             confirmButton = {
                 TextButton(onClick = { showServerDialog = false }) {
                     Text("Cancel", color = Color.White)
+                }
+            },
+            containerColor = Color(0xFF1E1E28)
+        )
+    }
+
+    if (showBdixDialog) {
+        AlertDialog(
+            onDismissRequest = { showBdixDialog = false },
+            title = { Text("BDIX Server Scanner") },
+            text = {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        "Endpoints are tested from this device's current internet connection. A reachable website may still not provide playable media.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White.copy(alpha = 0.7f)
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Button(
+                        onClick = { viewModel.scanBdixServers() },
+                        enabled = !isScanningBdix,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(if (isScanningBdix) "Scanning..." else "Deep Scan All / Re-probe")
+                    }
+                    if (isScanningBdix) {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    if (bdixServers.isEmpty() && !isScanningBdix) {
+                        Text("No scan results yet. Tap Deep Scan All.")
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp)
+                        ) {
+                            items(bdixServers, key = { it.url }) { endpoint ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable(enabled = endpoint.isReachable) {
+                                            viewModel.selectBdixServer(endpoint)
+                                            showBdixDialog = false
+                                        }
+                                        .padding(vertical = 9.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(endpoint.name, fontWeight = FontWeight.SemiBold, color = Color.White)
+                                        Text(
+                                            endpoint.url,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = Color.White.copy(alpha = 0.55f)
+                                        )
+                                        Text(
+                                            if (endpoint.isReachable) "Online · ${endpoint.latencyMs} ms · ${endpoint.source}"
+                                            else "Offline / no HTTP response · ${endpoint.source}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (endpoint.isReachable) MaterialTheme.colorScheme.primary else Color.LightGray
+                                        )
+                                    }
+                                    if (activeServer.type == com.potflix.data.local.preferences.ServerType.BDIX &&
+                                        activeServer.baseUrl == endpoint.url
+                                    ) {
+                                        RadioButton(selected = true, onClick = null)
+                                    } else {
+                                        RadioButton(
+                                            selected = false,
+                                            enabled = endpoint.isReachable,
+                                            onClick = {
+                                                viewModel.selectBdixServer(endpoint)
+                                                showBdixDialog = false
+                                            }
+                                        )
+                                    }
+                                }
+                                Divider(color = Color.White.copy(alpha = 0.08f))
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showBdixDialog = false }) {
+                    Text("Close", color = Color.White)
                 }
             },
             containerColor = Color(0xFF1E1E28)
