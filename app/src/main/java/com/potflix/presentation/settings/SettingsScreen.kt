@@ -252,13 +252,21 @@ fun SettingsScreen(
                     ) {
                         Text(if (isScanningBdix) "Scanning..." else "Deep Scan All / Re-probe")
                     }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text("Checked: ${bdixServers.size}/${if (isScanningBdix) bdixScanTotal else bdixServers.size}", style = MaterialTheme.typography.labelMedium)
-                        Text("Online: ${bdixServers.count { it.isReachable }}", color = Color(0xFF35C66B), style = MaterialTheme.typography.labelMedium)
-                        Text("Media: ${bdixServers.count { it.hasMediaContent }}", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("Checked: ${bdixServers.size}/${if (isScanningBdix) bdixScanTotal else bdixServers.size}", style = MaterialTheme.typography.labelMedium)
+                            Text("Online: ${bdixServers.count { it.isReachable }}", color = Color(0xFF35C66B), style = MaterialTheme.typography.labelMedium)
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("Offline: ${bdixServers.count { !it.isReachable }}", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelMedium)
+                            Text("Media: ${bdixServers.count { it.hasMediaContent }}", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
+                        }
                     }
                     if (isScanningBdix) {
                         LinearProgressIndicator(
