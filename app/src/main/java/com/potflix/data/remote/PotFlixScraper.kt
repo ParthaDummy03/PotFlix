@@ -31,7 +31,7 @@ object PotFlixScraper : DirectoryScraper {
             val doc = Jsoup.connect(safeUrl)
                 .userAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
                 .header("Connection", "close") // Prevent connection pool exhaustion
-                .timeout(15000)
+                .timeout(9000)
                 .get()
 
             val entries = mutableListOf<ScrapedEntry>()
