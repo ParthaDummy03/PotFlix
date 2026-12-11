@@ -59,36 +59,7 @@ class SyncWorker @AssistedInject constructor(
                 // AUTOMATIC FETCHING
                 setProgress(workDataOf("progress_msg" to "Discovering server content...", "progress_pct" to 0f))
                 
-                // 1. If Initial Load, Try to load all JSON files from assets/database/{serverFolder}
-                if (isInitialLoad && serverPreferences.activeServer.value.type != com.potflix.data.local.preferences.ServerType.BDIX) {
-                    try {
-                        val server = serverPreferences.activeServer.value
-                        val serverFolder = if (server.type == com.potflix.data.local.preferences.ServerType.ALIST) "nagordola" else "dhakaflix"
-                        val dbFiles = applicationContext.assets.list("database/$serverFolder") ?: emptyArray()
-                        val jsonFiles = dbFiles.filter { it.endsWith(".json") }
-                        
-                        if (jsonFiles.isNotEmpty()) {
-                            Log.d("SyncWorker", "Found ${jsonFiles.size} pre-crawled database files. Bypassing live discovery.")
-                            val pctPerFile = 100f / jsonFiles.size
-                            for ((i, file) in jsonFiles.withIndex()) {
-                                val categoryName = file.removeSuffix(".json").replace("_", "-")
-                                val isTv = file.startsWith("tvshows") || file.contains("anime") && file.contains("tv")
-                                val startPct = i * pctPerFile
-                                val endPct = (i + 1) * pctPerFile
-                                
-                                if (isTv) {
-                                    syncTvSeries(categoryName, "")
-                                } else {
-                                    syncMovies(categoryName, "", emptyList(), startPct, endPct, isFullSync = true)
-                                }
-                            }
-                            setProgress(workDataOf("progress_msg" to "Sync completed successfully!", "progress_pct" to 100f))
-                            return@withContext Result.success()
-                        }
-                    } catch (e: Exception) {
-                        Log.e("SyncWorker", "Error processing local database files", e)
-                    }
-                }
+                // Ignore the old single-server pre-crawled shortcut: every sync must merge all configured mirrors.
 
                 // Always build the catalog from every configured content source.
                 syncAllConfiguredSources()
