@@ -240,7 +240,7 @@ fun SettingsScreen(
             text = {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Text(
-                        "Endpoints are tested from this device's current internet connection. A reachable website may still not provide playable media.",
+                        "All listed BDIX endpoints are checked concurrently. Online status alone is not enough: only servers with a detected movie/series directory can be selected.",
                         style = MaterialTheme.typography.bodySmall,
                         color = Color.White.copy(alpha = 0.7f)
                     )
