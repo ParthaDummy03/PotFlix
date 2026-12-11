@@ -6,133 +6,106 @@ import androidx.lifecycle.viewModelScope
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
-import com.potflix.data.local.preferences.ServerConfig
 import com.potflix.data.local.preferences.ServerPreferences
+import com.potflix.data.remote.BdixEndpoint
+import com.potflix.data.remote.BdixServerManager
 import com.potflix.worker.SyncWorker
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.net.HttpURLConnection
-import java.net.URL
 import javax.inject.Inject
 
 @HiltViewModel
 class OnboardingViewModel @Inject constructor(
     private val serverPreferences: ServerPreferences,
     private val application: Application,
-    private val aListScraper: com.potflix.data.remote.AListScraper
+    private val bdixServerManager: BdixServerManager
 ) : ViewModel() {
 
-    data class DiscoveredFolder(
-        val name: String,
-        val url: String,
-        val parentType: String
-    )
+    private val _bdixServers = MutableStateFlow<List<BdixEndpoint>>(emptyList())
+    val bdixServers = _bdixServers.asStateFlow()
 
-    private val _serverStatuses = MutableStateFlow<Map<String, Boolean?>>(emptyMap())
-    val serverStatuses = _serverStatuses.asStateFlow()
+    private val _selectedServer = MutableStateFlow<BdixEndpoint?>(null)
+    val selectedServer = _selectedServer.asStateFlow()
 
-    private val _isChecking = MutableStateFlow(false)
-    val isChecking = _isChecking.asStateFlow()
+    private val _isScanning = MutableStateFlow(false)
+    val isScanning = _isScanning.asStateFlow()
 
-    private val _syncProgress = MutableStateFlow("Starting...")
-    val syncProgress = _syncProgress.asStateFlow()
-    
-    private val _syncPercentage = MutableStateFlow(0f)
-    val syncPercentage = _syncPercentage.asStateFlow()
-    
+    private val _scanMessage = MutableStateFlow("Preparing BDIX scan...")
+    val scanMessage = _scanMessage.asStateFlow()
+
     private val _isSyncing = MutableStateFlow(false)
     val isSyncing = _isSyncing.asStateFlow()
+
+    private val _syncProgress = MutableStateFlow("Preparing your library...")
+    val syncProgress = _syncProgress.asStateFlow()
+
+    private val _syncPercentage = MutableStateFlow(0f)
+    val syncPercentage = _syncPercentage.asStateFlow()
 
     private val _onboardingComplete = MutableStateFlow(false)
     val onboardingComplete = _onboardingComplete.asStateFlow()
 
     init {
-        checkServers()
         observeWorkManager()
+        scanBdixServers()
     }
 
-    fun checkServers() {
-        _isChecking.value = true
-        val statuses = mutableMapOf<String, Boolean?>()
-        ServerConfig.BUILT_IN_SERVERS.forEach { statuses[it.id] = null }
-        _serverStatuses.value = statuses
-
-        ServerConfig.BUILT_IN_SERVERS.forEach { server ->
-            viewModelScope.launch(Dispatchers.IO) {
-                val isReachable = try {
-                    val urlStr = server.baseUrl.trimEnd('/') + if (server.type == com.potflix.data.local.preferences.ServerType.ALIST) "/api/fs/list" else "/"
-                    val url = URL(urlStr)
-                    val connection = url.openConnection() as HttpURLConnection
-                    
-                    if (server.type == com.potflix.data.local.preferences.ServerType.ALIST) {
-                        connection.requestMethod = "POST"
-                        connection.setRequestProperty("Content-Type", "application/json")
-                        connection.doOutput = true
-                        connection.outputStream.write("{\"path\":\"/\",\"password\":\"\",\"page\":1,\"per_page\":10}".toByteArray())
-                    } else {
-                        connection.requestMethod = "HEAD"
-                    }
-                    
-                    connection.connectTimeout = 3000
-                    connection.readTimeout = 3000
-                    val code = connection.responseCode
-                    code in 200..299 || code == 405 || code == 403 
-                } catch (e: Exception) {
-                    false
-                }
-                
-                withContext(Dispatchers.Main) {
-                    val current = _serverStatuses.value.toMutableMap()
-                    current[server.id] = isReachable
-                    _serverStatuses.value = current
-                    
-                    if (!current.values.contains(null)) {
-                        _isChecking.value = false
-                    }
-                }
+    fun scanBdixServers() {
+        if (_isScanning.value) return
+        viewModelScope.launch {
+            _isScanning.value = true
+            _scanMessage.value = "Loading BDIX server lists and checking endpoints..."
+            try {
+                val results = withContext(Dispatchers.IO) { bdixServerManager.scanAll() }
+                _bdixServers.value = results
+                val fastest = results.filter { it.isReachable }
+                    .minByOrNull { it.latencyMs ?: Long.MAX_VALUE }
+                _selectedServer.value = fastest
+                _scanMessage.value = "Scan complete: ${results.count { it.isReachable }} online, ${results.count { !it.isReachable }} offline."
+                serverPreferences.setInitialBdixScanCompleted(true)
+            } catch (e: Exception) {
+                _scanMessage.value = "BDIX scan failed: ${e.message ?: "Check your internet connection and retry."}"
+            } finally {
+                _isScanning.value = false
             }
         }
     }
 
-    fun selectServer(server: ServerConfig) {
-        serverPreferences.setActiveServer(server)
-        val inputData = androidx.work.workDataOf("isInitialLoad" to true)
-        val workRequest = OneTimeWorkRequestBuilder<SyncWorker>()
-            .setInputData(inputData)
+    fun selectServer(endpoint: BdixEndpoint) {
+        if (endpoint.isReachable) _selectedServer.value = endpoint
+    }
+
+    fun continueWithSelectedServer() {
+        val endpoint = _selectedServer.value ?: return
+        serverPreferences.setBdixServer(endpoint.name, endpoint.url)
+        serverPreferences.setInitialBdixScanCompleted(true)
+        val request = OneTimeWorkRequestBuilder<SyncWorker>()
+            .setInputData(androidx.work.workDataOf("isInitialLoad" to true, "isFullSync" to true))
             .build()
         WorkManager.getInstance(application)
-            .enqueueUniqueWork("ManualSync", ExistingWorkPolicy.REPLACE, workRequest)
+            .enqueueUniqueWork("ManualSync", ExistingWorkPolicy.REPLACE, request)
     }
 
     private fun observeWorkManager() {
         WorkManager.getInstance(application)
             .getWorkInfosForUniqueWorkLiveData("ManualSync")
             .observeForever { workInfos ->
-                if (workInfos.isNullOrEmpty()) return@observeForever
-                val workInfo = workInfos[0]
-                
-                _isSyncing.value = workInfo.state == androidx.work.WorkInfo.State.RUNNING || 
-                                  workInfo.state == androidx.work.WorkInfo.State.ENQUEUED
-                                  
-                if (workInfo.state == androidx.work.WorkInfo.State.RUNNING) {
-                    val msg = workInfo.progress.getString("progress_msg") ?: "Scanning servers for content..."
-                    val pct = workInfo.progress.getFloat("progress_pct", 0f)
-                    _syncProgress.value = msg
-                    _syncPercentage.value = pct / 100f
+                val info = workInfos?.firstOrNull() ?: return@observeForever
+                _isSyncing.value = info.state == androidx.work.WorkInfo.State.RUNNING ||
+                    info.state == androidx.work.WorkInfo.State.ENQUEUED
+                if (info.state == androidx.work.WorkInfo.State.RUNNING) {
+                    _syncProgress.value = info.progress.getString("progress_msg") ?: "Scanning selected BDIX server..."
+                    _syncPercentage.value = info.progress.getFloat("progress_pct", 0f) / 100f
                 }
-                
-                if (workInfo.state == androidx.work.WorkInfo.State.SUCCEEDED) {
-                    _syncProgress.value = "Sync complete!"
+                if (info.state == androidx.work.WorkInfo.State.SUCCEEDED) {
                     serverPreferences.setOnboardingCompleted(true)
                     _onboardingComplete.value = true
                 }
-                
-                if (workInfo.state == androidx.work.WorkInfo.State.FAILED) {
-                    _syncProgress.value = "Sync failed. You can retry later from settings."
+                if (info.state == androidx.work.WorkInfo.State.FAILED) {
+                    _syncProgress.value = "Library scan failed. You can retry from Settings."
                     serverPreferences.setOnboardingCompleted(true)
                     _onboardingComplete.value = true
                 }
