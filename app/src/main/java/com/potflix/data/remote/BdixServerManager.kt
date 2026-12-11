@@ -50,36 +50,43 @@ class BdixServerManager @Inject constructor() {
             (0 until array.length()).map { array.getJSONObject(it).getString("url") }
         }
 
-        val endpoints = sourceFiles.flatMap { source ->
-            runCatching {
-                val request = Request.Builder()
-                    .url("$RAW_BASE/$source")
-                    .header("User-Agent", "PotFlix-Android")
-                    .build()
-                sourceClient.newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) return@use emptyList()
-                    URL_REGEX.findAll(response.body?.string().orEmpty()).mapNotNull { match ->
-                        val url = match.value.trimEnd(',', ')', ']', '.', ';')
-                        val parsed = runCatching { java.net.URI(url) }.getOrNull()
-                            ?: return@mapNotNull null
-                        if (parsed.scheme !in listOf("http", "https") || parsed.host.isNullOrBlank()) {
-                            return@mapNotNull null
+        val endpoints = coroutineScope {
+            sourceFiles.map { source ->
+                async(Dispatchers.IO) {
+                    runCatching {
+                        val request = Request.Builder()
+                            .url("$RAW_BASE/$source")
+                            .header("User-Agent", "PotFlix-Android")
+                            .build()
+                        sourceClient.newCall(request).execute().use { response ->
+                            if (!response.isSuccessful) {
+                                emptyList<BdixEndpoint>()
+                            } else {
+                                URL_REGEX.findAll(response.body?.string().orEmpty()).mapNotNull { match ->
+                                    val url = match.value.trimEnd(',', ')', ']', '.', ';')
+                                    val parsed = runCatching { java.net.URI(url) }.getOrNull()
+                                        ?: return@mapNotNull null
+                                    if (parsed.scheme !in listOf("http", "https") || parsed.host.isNullOrBlank()) {
+                                        return@mapNotNull null
+                                    }
+                                    val normalized = if (parsed.rawQuery == null && parsed.rawFragment == null) {
+                                        url.trimEnd('/') + "/"
+                                    } else url
+                                    BdixEndpoint(
+                                        name = parsed.host.removePrefix("www."),
+                                        url = normalized,
+                                        source = source
+                                    )
+                                }.toList()
+                            }
                         }
-                        val normalized = if (parsed.rawQuery == null && parsed.rawFragment == null) {
-                            url.trimEnd('/') + "/"
-                        } else url
-                        BdixEndpoint(
-                            name = parsed.host.removePrefix("www."),
-                            url = normalized,
-                            source = source
-                        )
-                    }.toList()
+                    }.getOrElse { error ->
+                        android.util.Log.w("BdixServerManager", "Could not load BDIX source $source", error)
+                        emptyList()
+                    }
                 }
-            }.getOrElse { error ->
-                android.util.Log.w("BdixServerManager", "Could not load BDIX source $source", error)
-                emptyList()
-            }
-        }.distinctBy { it.url }
+            }.awaitAll().flatten().distinctBy { it.url }
+        }
 
         val semaphore = Semaphore(24)
         coroutineScope {
@@ -98,7 +105,7 @@ class BdixServerManager @Inject constructor() {
                 .header("User-Agent", "PotFlix-Android")
                 .build()
             val status = client.newCall(head).execute().use { response ->
-                if (response.code == 405 || response.code == 501) {
+                if (response.code == 403 || response.code == 405 || response.code == 501) {
                     val get = Request.Builder().url(endpoint.url)
                         .header("Range", "bytes=0-0")
                         .header("User-Agent", "PotFlix-Android")
