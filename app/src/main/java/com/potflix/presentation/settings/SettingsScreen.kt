@@ -119,16 +119,7 @@ fun SettingsScreen(
                 SettingsClickableItem(
                     icon = Icons.Default.Settings,
                     title = "Content Server",
-                    subtitle = activeServer.name,
-                    onClick = { showServerDialog = true }
-                )
-            }
-
-            item {
-                SettingsClickableItem(
-                    icon = Icons.Default.Settings,
-                    title = "BDIX Servers",
-                    subtitle = "Scan ISP-reachable FTP and media endpoints",
+                    subtitle = "Scan and select ISP-reachable BDIX media servers",
                     onClick = {
                         showBdixDialog = true
                         if (bdixServers.isEmpty()) viewModel.scanBdixServers()
