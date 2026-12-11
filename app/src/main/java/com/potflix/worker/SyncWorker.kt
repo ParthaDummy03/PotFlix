@@ -99,10 +99,10 @@ class SyncWorker @AssistedInject constructor(
         )
 
         val tvRoots = listOf(
-            SourceRoot("CTG TV Series", "https://ftp.ctgfun.com/TV_Series/", true),
-            SourceRoot("Plus TV Shows", "https://fs.plus.net.bd/Shows/Tv-Shows/", true),
-            SourceRoot("Plus Indian Web Series", "https://fs.plus.net.bd/Shows/Indian-Web-Series/", true),
-            SourceRoot("Plus Anime Shows", "https://fs.plus.net.bd/Shows/Anime-Shows/", true)
+            SourceRoot("TV Series - CTGfun", "https://ftp.ctgfun.com/TV_Series/", true),
+            SourceRoot("TV Series - Plus TV Shows", "https://fs.plus.net.bd/Shows/Tv-Shows/", true),
+            SourceRoot("TV Series - Plus Indian Web Series", "https://fs.plus.net.bd/Shows/Indian-Web-Series/", true),
+            SourceRoot("TV Series - Plus Anime Shows", "https://fs.plus.net.bd/Shows/Anime-Shows/", true)
         )
 
         val scraper = PotFlixScraper
@@ -178,20 +178,53 @@ class SyncWorker @AssistedInject constructor(
         }
     }
 
+    private val tvDirectorySemaphore = Semaphore(12)
+
     private suspend fun crawlTvSource(
         url: String,
         category: String,
         depth: Int,
-        scraper: com.potflix.data.remote.DirectoryScraper
+        scraper: com.potflix.data.remote.DirectoryScraper,
+        folderName: String = url.trimEnd('/').substringAfterLast('/').ifBlank { category }
     ) {
-        if (depth > 1) return
-        val entries = scraper.scrapeDirectory(url)
-        if (entries.isEmpty()) return
-        for (folder in entries.filter { it.isDirectory }) {
-            val name = folder.name.trim()
-            if (Regex("(?i)^(season|s)\\s*\\d+").containsMatchIn(name)) continue
-            // Each configured TV root points directly to a show collection.
-            processSeriesFolder(name, folder.url, category)
+        if (depth > 5) return
+
+        val entries = tvDirectorySemaphore.withPermit {
+            scraper.scrapeDirectory(url)
+        }
+        if (entries.isEmpty()) {
+            Log.d("SyncWorker", "TV directory empty/unavailable: $url")
+            return
+        }
+
+        val directories = entries.filter { it.isDirectory }
+        val hasSeasonFolders = directories.any {
+            Regex("(?i)^(season|s)\\s*\\d+").containsMatchIn(it.name)
+        }
+        val hasDirectEpisodes = entries.any { it.isVideo }
+
+        // A show is a folder containing seasons or episode files.
+        // Year/category/A-Z folders are traversed instead of being indexed as shows.
+        if (depth > 0 && (hasSeasonFolders || hasDirectEpisodes)) {
+            processSeriesFolder(folderName, url, category)
+            Log.d("SyncWorker", "Indexed TV show candidate: $folderName ($url)")
+            return
+        }
+
+        if (depth == 5) return
+
+        coroutineScope {
+            directories.take(250).map { child ->
+                async(Dispatchers.IO) {
+                    crawlTvSource(
+                        url = child.url,
+                        category = category,
+                        depth = depth + 1,
+                        scraper = scraper,
+                        folderName = child.name
+                    )
+                }
+            }.awaitAll()
         }
     }
 
