@@ -68,23 +68,25 @@ class SettingsViewModel @Inject constructor(
     private val _isScanningBdix = MutableStateFlow(false)
     val isScanningBdix: StateFlow<Boolean> = _isScanningBdix.asStateFlow()
 
+    private val _bdixScanTotal = MutableStateFlow(0)
+    val bdixScanTotal: StateFlow<Int> = _bdixScanTotal.asStateFlow()
+
     fun scanBdixServers() {
+        if (_isScanningBdix.value) return
         viewModelScope.launch {
             _isScanningBdix.value = true
-            _toastMessage.value = "Loading BDIX sources and testing endpoints..."
+            _bdixServers.value = emptyList()
+            _bdixScanTotal.value = 0
+            _toastMessage.value = "Loading BDIX source lists..."
             try {
-                _bdixServers.value = bdixServerManager.scanAll()
-                val onlineServers = _bdixServers.value.filter { it.isReachable }
-                val fastest = onlineServers.minByOrNull { it.latencyMs ?: Long.MAX_VALUE }
-                if (fastest != null && !serverPreferences.isInitialBdixScanCompleted() &&
-                    serverPreferences.activeServer.value.type != com.potflix.data.local.preferences.ServerType.BDIX
-                ) {
-                    serverPreferences.setBdixServer(fastest.name, fastest.url)
-                    syncDatabase()
-                    _showRestartDialog.value = true
+                _bdixServers.value = bdixServerManager.scanAll { partialResults, total ->
+                    _bdixServers.value = partialResults
+                    _bdixScanTotal.value = total
                 }
+                val contentServers = _bdixServers.value.count { it.hasMediaContent }
+                val onlineServers = _bdixServers.value.count { it.isReachable }
                 serverPreferences.setInitialBdixScanCompleted(true)
-                _toastMessage.value = "BDIX scan complete: ${onlineServers.size} reachable of ${_bdixServers.value.size}. Fastest: ${fastest?.name ?: "none"}"
+                _toastMessage.value = "Scan complete: $contentServers media servers, $onlineServers online, ${_bdixServers.value.size} checked."
             } catch (e: Exception) {
                 _toastMessage.value = "BDIX scan failed: ${e.message ?: "Unknown error"}"
             } finally {
@@ -94,7 +96,7 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun selectBdixServer(endpoint: com.potflix.data.remote.BdixEndpoint) {
-        if (!endpoint.isReachable) return
+        if (!endpoint.isReachable || !endpoint.hasMediaContent) return
         serverPreferences.setBdixServer(endpoint.name, endpoint.url)
         serverPreferences.setInitialBdixScanCompleted(true)
         _toastMessage.value = "Selected ${endpoint.name}. Syncing content database..."
