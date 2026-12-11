@@ -44,19 +44,10 @@ fun SettingsScreen(
     val isScanningBdix by viewModel.isScanningBdix.collectAsState()
     val bdixScanTotal by viewModel.bdixScanTotal.collectAsState()
     var bdixCategoryFilter by remember { mutableStateOf("Media") }
-    fun endpointCategory(endpoint: com.potflix.data.remote.BdixEndpoint): String {
-        val label = (endpoint.name + " " + endpoint.url).lowercase()
-        return when {
-            "anime" in label -> "Anime"
-            listOf("tv", "series", "web", "live", "plex", "emby").any { it in label } -> "Web"
-            else -> "Streaming"
-        }
-    }
-    val filteredBdixServers = when (bdixCategoryFilter) {
-        "Media" -> bdixServers.filter { it.hasMediaContent }
-        "All" -> bdixServers
-        else -> bdixServers.filter { endpointCategory(it) == bdixCategoryFilter }
-    }
+    val filteredBdixServers = if (bdixCategoryFilter == "Media") {
+        bdixServers.filter { it.hasMediaContent }
+    } else bdixServers
+
     
     LaunchedEffect(toastMessage) {
         toastMessage?.let {
@@ -281,7 +272,7 @@ fun SettingsScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        listOf("Media", "All", "Streaming", "Anime", "Web").forEach { category ->
+                        listOf("Media", "All").forEach { category ->
                             FilterChip(
                                 selected = bdixCategoryFilter == category,
                                 onClick = { bdixCategoryFilter = category },
