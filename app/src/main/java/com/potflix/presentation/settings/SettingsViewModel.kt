@@ -39,7 +39,8 @@ data class AppUpdate(
 class SettingsViewModel @Inject constructor(
     private val application: Application,
     private val serverPreferences: com.potflix.data.local.preferences.ServerPreferences,
-    private val firebaseSyncManager: com.potflix.data.remote.FirebaseSyncManager
+    private val firebaseSyncManager: com.potflix.data.remote.FirebaseSyncManager,
+    private val bdixServerManager: com.potflix.data.remote.BdixServerManager
 ) : ViewModel() {
 
     private val _cacheSize = MutableStateFlow("Calculating...")
@@ -60,6 +61,36 @@ class SettingsViewModel @Inject constructor(
     private var wasSyncing = false
 
     val activeServer = serverPreferences.activeServer
+
+    private val _bdixServers = MutableStateFlow<List<com.potflix.data.remote.BdixEndpoint>>(emptyList())
+    val bdixServers: StateFlow<List<com.potflix.data.remote.BdixEndpoint>> = _bdixServers.asStateFlow()
+
+    private val _isScanningBdix = MutableStateFlow(false)
+    val isScanningBdix: StateFlow<Boolean> = _isScanningBdix.asStateFlow()
+
+    fun scanBdixServers() {
+        viewModelScope.launch {
+            _isScanningBdix.value = true
+            _toastMessage.value = "Loading BDIX sources and testing endpoints..."
+            try {
+                _bdixServers.value = bdixServerManager.scanAll()
+                val online = _bdixServers.value.count { it.isReachable }
+                _toastMessage.value = "BDIX scan complete: $online reachable of ${_bdixServers.value.size}"
+            } catch (e: Exception) {
+                _toastMessage.value = "BDIX scan failed: ${e.message ?: "Unknown error"}"
+            } finally {
+                _isScanningBdix.value = false
+            }
+        }
+    }
+
+    fun selectBdixServer(endpoint: com.potflix.data.remote.BdixEndpoint) {
+        if (!endpoint.isReachable) return
+        serverPreferences.setBdixServer(endpoint.name, endpoint.url)
+        _toastMessage.value = "Selected ${endpoint.name}. Syncing content database..."
+        syncDatabase()
+        _showRestartDialog.value = true
+    }
     
     val currentUserEmail = firebaseSyncManager.currentUserEmail
 
