@@ -37,8 +37,6 @@ fun SettingsScreen(
     val context = LocalContext.current
     var showClearCacheDialog by remember { mutableStateOf(false) }
 
-    val activeServer by viewModel.activeServer.collectAsState()
-    var showServerDialog by remember { mutableStateOf(false) }
     var showBdixDialog by remember { mutableStateOf(false) }
     val bdixServers by viewModel.bdixServers.collectAsState()
     val isScanningBdix by viewModel.isScanningBdix.collectAsState()
@@ -76,7 +74,7 @@ fun SettingsScreen(
         ) {
             item {
                 Spacer(modifier = Modifier.height(16.dp))
-                SettingsSectionTitle("Server Configuration")
+                SettingsSectionTitle("Content Sources")
             }
             
             item {
@@ -153,49 +151,6 @@ fun SettingsScreen(
 
     val updateAvailable by viewModel.updateAvailable.collectAsState()
     
-    if (showServerDialog) {
-        AlertDialog(
-            onDismissRequest = { showServerDialog = false },
-            title = { Text("Select Content Server") },
-            text = {
-                Column {
-                    com.potflix.data.local.preferences.ServerConfig.BUILT_IN_SERVERS.forEach { server ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    viewModel.setActiveServer(server)
-                                    showServerDialog = false
-                                }
-                                .padding(vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            RadioButton(
-                                selected = activeServer.id == server.id,
-                                onClick = {
-                                    viewModel.setActiveServer(server)
-                                    showServerDialog = false
-                                },
-                                colors = RadioButtonDefaults.colors(selectedColor = MaterialTheme.colorScheme.primary)
-                            )
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column {
-                                Text(server.name, fontWeight = FontWeight.Bold, color = Color.White)
-                                Text(server.baseUrl, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.6f))
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showServerDialog = false }) {
-                    Text("Cancel", color = Color.White)
-                }
-            },
-            containerColor = Color(0xFF1E1E28)
-        )
-    }
-
     if (showBdixDialog) {
         AlertDialog(
             onDismissRequest = { showBdixDialog = false },
@@ -304,38 +259,6 @@ fun SettingsScreen(
         )
     }
 
-    val showRestartDialog by viewModel.showRestartDialog.collectAsState()
-    if (showRestartDialog) {
-        AlertDialog(
-            onDismissRequest = { viewModel.dismissRestartDialog() },
-            title = { Text("Restart Required") },
-            text = { Text("You have switched the content server to ${activeServer.name}. Please restart the app for the changes to take full effect and avoid any database conflicts.") },
-            confirmButton = {
-                val activity = LocalContext.current as? android.app.Activity
-                Button(
-                    onClick = {
-                        val intent = context.packageManager.getLaunchIntentForPackage(context.packageName)
-                        intent?.addFlags(android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP or android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK)
-                        if (intent != null) {
-                            context.startActivity(intent)
-                        }
-                        activity?.finish()
-                        Runtime.getRuntime().exit(0)
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
-                ) {
-                    Text("Restart Now", color = Color.White)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { viewModel.dismissRestartDialog() }) {
-                    Text("Later", color = Color.White)
-                }
-            },
-            containerColor = Color(0xFF1E1E28)
-        )
-    }
-    
     if (showClearCacheDialog) {
         AlertDialog(
             onDismissRequest = { showClearCacheDialog = false },
