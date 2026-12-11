@@ -97,7 +97,11 @@ fun DetailScreen(
     var selectedVideoUrl by remember(movie?.url, latencyOrderedSources) {
         mutableStateOf(autoVideoUrl)
     }
-    val playVideo = { streamUrl: String, title: String ->
+    fun playVideo(
+        streamUrl: String,
+        title: String,
+        fallbackUrls: List<String> = latencyOrderedSources.map { it.url }.filter { it != streamUrl }
+    ) {
         val pos = movie?.playbackPosition ?: 0L
         val movieUrl = movie?.url ?: streamUrl
         context.startActivity(
@@ -106,10 +110,7 @@ fun DetailScreen(
                 putExtra("streamUrl", streamUrl)
                 putExtra("title", title)
                 putExtra("playbackPosition", pos)
-                putStringArrayListExtra(
-                    "fallbackUrls",
-                    ArrayList(latencyOrderedSources.map { it.url }.filter { it != streamUrl })
-                )
+                putStringArrayListExtra("fallbackUrls", ArrayList(fallbackUrls.filter { it != streamUrl }))
             }
         )
     }
@@ -503,7 +504,7 @@ fun DetailScreen(
                                     if (epDownload?.status == com.potflix.service.DownloadService.STATUS_SUCCESSFUL && epDownload.localUri != null) {
                                         playVideo(epDownload.localUri, epDownload.title)
                                     } else {
-                                        playVideo(episode.url, episode.title)
+                                        playVideo(episode.url, episode.title, episode.alternativeUrls)
                                     }
                                 },
                             headlineContent = { 
