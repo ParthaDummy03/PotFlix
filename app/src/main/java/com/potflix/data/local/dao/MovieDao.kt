@@ -90,6 +90,9 @@ interface MovieDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertVideo(video: com.potflix.data.local.entity.VideoEntity)
 
+    @Query("SELECT url FROM videos WHERE movie_id = :movieId")
+    suspend fun getVideoUrlsForMovie(movieId: Long): List<String?>
+
     @Query("SELECT id FROM movies WHERE title = :title AND year = :year LIMIT 1")
     suspend fun getMovieIdByTitleAndYear(title: String, year: String?): Long?
 
