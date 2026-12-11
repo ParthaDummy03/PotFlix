@@ -19,6 +19,9 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,26 +71,30 @@ fun DetailScreen(
     }
     LaunchedEffect(videoSources) {
         latencyOrderedSources = withContext(Dispatchers.IO) {
-            videoSources.map { source ->
-                val latency = runCatching {
-                    val connection = java.net.URL(source.url).openConnection() as java.net.HttpURLConnection
-                    connection.requestMethod = "HEAD"
-                    connection.connectTimeout = 1800
-                    connection.readTimeout = 2200
-                    val started = System.nanoTime()
-                    connection.connect()
-                    connection.responseCode
-                    val elapsed = (System.nanoTime() - started) / 1_000_000
-                    connection.disconnect()
-                    if (elapsed >= 0) elapsed else Long.MAX_VALUE
-                }.getOrDefault(Long.MAX_VALUE)
-                source to latency
-            }.sortedBy { it.second }.map { it.first }
+            coroutineScope {
+                videoSources.map { source ->
+                    async {
+                        val latency = runCatching {
+                            val connection = java.net.URL(source.url).openConnection() as java.net.HttpURLConnection
+                            connection.requestMethod = "HEAD"
+                            connection.connectTimeout = 1800
+                            connection.readTimeout = 2200
+                            val started = System.nanoTime()
+                            connection.connect()
+                            connection.responseCode
+                            val elapsed = (System.nanoTime() - started) / 1_000_000
+                            connection.disconnect()
+                            if (elapsed >= 0) elapsed else Long.MAX_VALUE
+                        }.getOrDefault(Long.MAX_VALUE)
+                        source to latency
+                    }
+                }.awaitAll().sortedBy { it.second }.map { it.first }
+            }
         }
     }
     val autoVideoUrl = latencyOrderedSources.firstOrNull()?.url
         ?: movie?.url?.takeIf { isDirectVideoUrl(it) }.orEmpty()
-    var selectedVideoUrl by remember(movie?.url, videoSources) {
+    var selectedVideoUrl by remember(movie?.url, latencyOrderedSources) {
         mutableStateOf(autoVideoUrl)
     }
     val playVideo = { streamUrl: String, title: String ->
