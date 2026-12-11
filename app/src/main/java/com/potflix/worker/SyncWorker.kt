@@ -10,7 +10,14 @@ import com.potflix.data.remote.PotFlixScraper
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import android.util.Log
 import androidx.work.workDataOf
 import com.google.gson.Gson
@@ -27,6 +34,8 @@ class SyncWorker @AssistedInject constructor(
     private val serverPreferences: com.potflix.data.local.preferences.ServerPreferences,
     private val aListScraper: com.potflix.data.remote.AListScraper
 ) : CoroutineWorker(context, workerParams) {
+
+    private val catalogMutex = Mutex()
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         try {
@@ -126,33 +135,30 @@ class SyncWorker @AssistedInject constructor(
         )
 
         val scraper = PotFlixScraper
-        var completed = 0
         val total = movieRoots.size + tvRoots.size
+        val completed = java.util.concurrent.atomic.AtomicInteger(0)
+        val semaphore = Semaphore(6)
 
-        for (root in movieRoots) {
-            try {
-                setProgress(workDataOf(
-                    "progress_msg" to "Scanning ${root.label}...",
-                    "progress_pct" to (completed * 100f / total)
-                ))
-                crawlMovieSource(root.url, root.label, 0, scraper)
-            } catch (e: Exception) {
-                Log.w("SyncWorker", "Source unavailable: ${root.url}", e)
-            }
-            completed++
-        }
-
-        for (root in tvRoots) {
-            try {
-                setProgress(workDataOf(
-                    "progress_msg" to "Scanning ${root.label}...",
-                    "progress_pct" to (completed * 100f / total)
-                ))
-                crawlTvSource(root.url, root.label, 0, scraper)
-            } catch (e: Exception) {
-                Log.w("SyncWorker", "TV source unavailable: ${root.url}", e)
-            }
-            completed++
+        coroutineScope {
+            (movieRoots + tvRoots).map { root ->
+                async(Dispatchers.IO) {
+                    semaphore.withPermit {
+                        val current = completed.get()
+                        setProgress(workDataOf(
+                            "progress_msg" to "Scanning ${root.label}...",
+                            "progress_pct" to (current * 100f / total)
+                        ))
+                        try {
+                            if (root.tv) crawlTvSource(root.url, root.label, 0, scraper)
+                            else crawlMovieSource(root.url, root.label, 0, scraper)
+                        } catch (e: Exception) {
+                            Log.w("SyncWorker", "Source unavailable: ${root.url}", e)
+                        } finally {
+                            completed.incrementAndGet()
+                        }
+                    }
+                }
+            }.awaitAll()
         }
     }
 
