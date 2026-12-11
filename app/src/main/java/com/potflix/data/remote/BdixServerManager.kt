@@ -75,6 +75,9 @@ class BdixServerManager @Inject constructor() {
                                         url.trimEnd('/') + "/"
                                     } else url
                                     val host = parsed.host.removePrefix("www.").lowercase()
+                                    if (EXCLUDED_HOSTS.any { host == it || host.endsWith(".$it") }) {
+                                        return@mapNotNull null
+                                    }
                                     BdixEndpoint(
                                         name = parsed.host.removePrefix("www."),
                                         url = normalized,
@@ -196,12 +199,16 @@ class BdixServerManager @Inject constructor() {
         private val HREF_REGEX = Regex("(?i)href\\s*=\\s*[\"']([^\"']+)[\"']")
         private val MEDIA_FILE_REGEX = Regex("(?i)\\.(mkv|mp4|avi|mov|m4v|webm|ts|mpg|mpeg)(?:[?#]|$)")
         private val MEDIA_FOLDER_REGEX = Regex("(?i)(movie|movies|film|films|series|tv.?shows|web.?series|drama|video)")
+        private val EXCLUDED_HOSTS = listOf(
+            "facebook.com", "instagram.com", "tiktok.com", "youtube.com",
+            "blogspot.com", "wordpress.com", "wixsite.com", "yolasite.com", "webs.com"
+        )
         private val priorities = listOf(
             listOf("iccftp", "icc-ftp", "icc"),
-            listOf("dhakaflix", "dhaka-flix"),
+            listOf("dhakaflix", "dhaka-flix", "dhakamovie"),
             listOf("discoverydflix", "discovery-dflix", "dflix"),
             listOf("showtime"),
-            listOf("samonline", "sam-online"),
+            listOf("samonline", "sam-online", "samftp", "sambd"),
             listOf("ftpbd"),
             listOf("movieboxbd", "movie-box-bd"),
             listOf("ctgmovies", "ctg-movies"),
