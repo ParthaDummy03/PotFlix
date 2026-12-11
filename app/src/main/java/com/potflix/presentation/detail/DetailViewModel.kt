@@ -94,20 +94,49 @@ class DetailViewModel @Inject constructor(
         // 1. Immediately fetch play URLs / Episodes to unblock the UI instantly
         if (initialMovie.type == "tv") {
             viewModelScope.launch {
-                repository.getSeriesEpisodes(initialMovie.url).onSuccess { rawSeasons ->
-                    _seasons.value = rawSeasons
-                    
-                    val lastUrl = _lastPlayedEpisodeUrl.value
-                    if (lastUrl != null) {
-                        val seasonIdx = rawSeasons.indexOfFirst { s -> s.episodes.any { it.url == lastUrl } }
-                        if (seasonIdx != -1) {
-                            _selectedSeasonIndex.value = seasonIdx
+                val sourceUrls = (
+                    initialMovie.videos.orEmpty().map { it.url } + initialMovie.url
+                ).filter { url ->
+                    val path = runCatching { java.net.URI(url).path }.getOrNull() ?: url.substringBefore("?")
+                    path.substringAfterLast(".", "").lowercase() !in
+                        setOf("mkv", "mp4", "avi", "wmv", "mov", "flv", "webm", "ts", "m2ts", "vob", "m4v")
+                }.filter { it.startsWith("http://") || it.startsWith("https://") }.distinct()
+
+                val merged = linkedMapOf<Int, linkedMapOf<String, com.potflix.domain.model.Episode>>()
+                for (sourceUrl in sourceUrls) {
+                    repository.getSeriesEpisodes(sourceUrl).onSuccess { sourceSeasons ->
+                        for (season in sourceSeasons) {
+                            val episodes = merged.getOrPut(season.number) { linkedMapOf() }
+                            for (episode in season.episodes) {
+                                val key = episode.number?.toString() ?: episode.title.lowercase()
+                                val existing = episodes[key]
+                                episodes[key] = if (existing == null) episode else existing.copy(
+                                    alternativeUrls = (existing.alternativeUrls + episode.url + episode.alternativeUrls)
+                                        .filter { it != existing.url }
+                                        .distinct()
+                                )
+                            }
                         }
                     }
-                    _isLoading.value = false // We can show the raw episodes immediately
-                }.onFailure { 
-                    _isLoading.value = false
                 }
+
+                val rawSeasons = merged.map { (number, episodes) ->
+                    com.potflix.domain.model.Season(
+                        name = "Season $number",
+                        number = number,
+                        episodes = episodes.values.toList()
+                    )
+                }.sortedBy { it.number }
+                _seasons.value = rawSeasons
+
+                val lastUrl = _lastPlayedEpisodeUrl.value
+                if (lastUrl != null) {
+                    val seasonIdx = rawSeasons.indexOfFirst { season ->
+                        season.episodes.any { it.url == lastUrl || lastUrl in it.alternativeUrls }
+                    }
+                    if (seasonIdx != -1) _selectedSeasonIndex.value = seasonIdx
+                }
+                _isLoading.value = false
             }
         } else {
             // It's a movie, load stream URL instantly
