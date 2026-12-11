@@ -198,7 +198,7 @@ class BdixServerManager @Inject constructor() {
         private val MEDIA_FILE_REGEX = Regex("(?i)\\.(mkv|mp4|avi|mov|m4v|webm|ts|mpg|mpeg)(?:[?#]|$)")
         private val MEDIA_FOLDER_REGEX = Regex("(?i)(movie|movies|film|films|series|tv.?shows|web.?series|drama|video)")
         private val priorities = listOf(
-            listOf("iccftp", "icc-ftp", "icc ftp"),
+            listOf("iccftp", "icc-ftp", "icc"),
             listOf("dhakaflix", "dhaka-flix"),
             listOf("discoverydflix", "discovery-dflix", "dflix"),
             listOf("showtime"),
