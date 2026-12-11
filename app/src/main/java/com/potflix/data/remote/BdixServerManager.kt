@@ -41,7 +41,7 @@ class BdixServerManager @Inject constructor() {
         .followRedirects(true)
         .build()
 
-    suspend fun scanAll(onProgress: (List<BdixEndpoint>) -> Unit = {}): List<BdixEndpoint> =
+    suspend fun scanAll(onProgress: (List<BdixEndpoint>, Int) -> Unit = { _, _ -> }): List<BdixEndpoint> =
         withContext(Dispatchers.IO) {
             val listRequest = Request.Builder()
                 .url("$RAW_BASE/server_list.json")
@@ -106,7 +106,7 @@ class BdixServerManager @Inject constructor() {
                             val snapshot = synchronized(results) {
                                 results.toList().sortedWith(resultOrder)
                             }
-                            onProgress(snapshot)
+                            onProgress(snapshot, sortedCandidates.size)
                         }
                     }
                 }.awaitAll()
