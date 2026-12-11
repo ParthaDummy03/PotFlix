@@ -13,14 +13,8 @@ import com.potflix.presentation.navigation.PotFlixNavGraph
 import com.potflix.presentation.theme.PotFlixTheme
 import dagger.hilt.android.AndroidEntryPoint
 
-import javax.inject.Inject
-
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
-    
-    @Inject
-    lateinit var serverPreferences: com.potflix.data.local.preferences.ServerPreferences
-    
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         
