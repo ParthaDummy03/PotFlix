@@ -43,7 +43,7 @@ fun SettingsScreen(
     val bdixServers by viewModel.bdixServers.collectAsState()
     val isScanningBdix by viewModel.isScanningBdix.collectAsState()
     val bdixScanTotal by viewModel.bdixScanTotal.collectAsState()
-    var bdixCategoryFilter by remember { mutableStateOf("All") }
+    var bdixCategoryFilter by remember { mutableStateOf("Media") }
     fun endpointCategory(endpoint: com.potflix.data.remote.BdixEndpoint): String {
         val label = (endpoint.name + " " + endpoint.url).lowercase()
         return when {
@@ -52,8 +52,11 @@ fun SettingsScreen(
             else -> "Streaming"
         }
     }
-    val filteredBdixServers = if (bdixCategoryFilter == "All") bdixServers
-        else bdixServers.filter { endpointCategory(it) == bdixCategoryFilter }
+    val filteredBdixServers = when (bdixCategoryFilter) {
+        "Media" -> bdixServers.filter { it.hasMediaContent }
+        "All" -> bdixServers
+        else -> bdixServers.filter { endpointCategory(it) == bdixCategoryFilter }
+    }
     
     LaunchedEffect(toastMessage) {
         toastMessage?.let {
@@ -278,7 +281,7 @@ fun SettingsScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        listOf("All", "Streaming", "Anime", "Web").forEach { category ->
+                        listOf("Media", "All", "Streaming", "Anime", "Web").forEach { category ->
                             FilterChip(
                                 selected = bdixCategoryFilter == category,
                                 onClick = { bdixCategoryFilter = category },
@@ -289,6 +292,8 @@ fun SettingsScreen(
                     Spacer(modifier = Modifier.height(8.dp))
                     if (bdixServers.isEmpty() && !isScanningBdix) {
                         Text("No scan results yet. Tap Deep Scan All.")
+                    } else if (filteredBdixServers.isEmpty() && !isScanningBdix) {
+                        Text("No media listing detected. Choose All to inspect reachable endpoints.")
                     } else {
                         LazyColumn(
                             modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp)
