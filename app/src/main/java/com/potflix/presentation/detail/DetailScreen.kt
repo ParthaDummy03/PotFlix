@@ -85,11 +85,8 @@ fun DetailScreen(
             }.sortedBy { it.second }.map { it.first }
         }
     }
-    val autoVideoUrl = if (isDirectVideoUrl(movie?.url.orEmpty())) {
-        movie?.url.orEmpty()
-    } else {
-        latencyOrderedSources.firstOrNull()?.url.orEmpty()
-    }
+    val autoVideoUrl = latencyOrderedSources.firstOrNull()?.url
+        ?: movie?.url?.takeIf { isDirectVideoUrl(it) }.orEmpty()
     var selectedVideoUrl by remember(movie?.url, videoSources) {
         mutableStateOf(autoVideoUrl)
     }
