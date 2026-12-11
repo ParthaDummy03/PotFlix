@@ -1,5 +1,7 @@
 package com.potflix.presentation.detail
 
+import android.content.Intent
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -62,13 +64,32 @@ fun DetailScreen(
             source.quality.lowercase() in setOf("480p", "720p", "1080p") &&
                 isDirectVideoUrl(source.url)
         }
+    val autoVideoUrl = if (isDirectVideoUrl(movie?.url.orEmpty())) {
+        movie?.url.orEmpty()
+    } else {
+        videoSources.maxByOrNull { source ->
+            when (source.quality.lowercase()) {
+                "1080p" -> 3
+                "720p" -> 2
+                "480p" -> 1
+                else -> 0
+            }
+        }?.url.orEmpty()
+    }
     var selectedVideoUrl by remember(movie?.url, videoSources) {
-        mutableStateOf(movie?.url ?: "")
+        mutableStateOf(autoVideoUrl)
     }
     val playVideo = { streamUrl: String, title: String ->
         val pos = movie?.playbackPosition ?: 0L
         val movieUrl = movie?.url ?: streamUrl
-        navController.navigate(Screen.Player.createRoute(movieUrl, streamUrl, title, pos))
+        context.startActivity(
+            Intent(context, com.potflix.presentation.player.PlayerActivity::class.java).apply {
+                putExtra("movieUrl", movieUrl)
+                putExtra("streamUrl", streamUrl)
+                putExtra("title", title)
+                putExtra("playbackPosition", pos)
+            }
+        )
     }
 
     Scaffold(
@@ -251,7 +272,7 @@ fun DetailScreen(
                     Spacer(modifier = Modifier.height(24.dp))
                     
                     if (seasons.isEmpty()) {
-                        val isVideoUrl = isDirectVideoUrl(movie?.url.orEmpty())
+                        val isVideoUrl = isDirectVideoUrl(movie?.url.orEmpty()) || videoSources.isNotEmpty()
                         
                         if (streamError != null) {
                             Text(
@@ -294,7 +315,7 @@ fun DetailScreen(
                                 onClick = {
                                     movie?.let {
                                         viewModel.onPlayStarted()
-                                        playVideo(selectedVideoUrl.ifBlank { it.url }, it.title)
+                                        playVideo(selectedVideoUrl.ifBlank { autoVideoUrl.ifBlank { it.url } }, it.title)
                                     }
                                 },
                                 modifier = Modifier
