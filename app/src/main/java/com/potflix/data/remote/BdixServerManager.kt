@@ -145,8 +145,8 @@ class BdixServerManager @Inject constructor() {
                 endpoint.copy(
                     latencyMs = elapsed,
                     isReachable = true,
-                    hasMediaContent = content,
-                    contentStatus = if (content) "Movie/series listing found" else "Online, but no media listing found"
+                    hasMediaContent = content.first,
+                    contentStatus = content.second
                 )
             }
         } catch (e: Exception) {
@@ -158,7 +158,7 @@ class BdixServerManager @Inject constructor() {
         }
     }
 
-    private fun checkMediaListing(url: String): Boolean {
+    private fun checkMediaListing(url: String): Pair<Boolean, String> {
         return try {
             val request = Request.Builder()
                 .url(url)
@@ -166,8 +166,12 @@ class BdixServerManager @Inject constructor() {
                 .header("Range", "bytes=0-524287")
                 .build()
             client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) return false
-                val body = response.body ?: return false
+                if (!response.isSuccessful) {
+                    val message = if (response.code >= 500) "Gateway error (HTTP ${response.code})"
+                        else "No media listing (HTTP ${response.code})"
+                    return false to message
+                }
+                val body = response.body ?: return false to "Empty server response"
                 val input = body.byteStream()
                 val output = java.io.ByteArrayOutputStream()
                 val buffer = ByteArray(8192)
@@ -180,14 +184,15 @@ class BdixServerManager @Inject constructor() {
                 }
                 val page = output.toString(Charsets.UTF_8.name())
                 val links = HREF_REGEX.findAll(page).map { it.groupValues[1].lowercase() }.toList()
-                links.any { link ->
+                val found = links.any { link ->
                     MEDIA_FILE_REGEX.containsMatchIn(link) ||
                         (link.endsWith("/") && MEDIA_FOLDER_REGEX.containsMatchIn(link))
                 } || (page.startsWith("{") &&
                     (MEDIA_FILE_REGEX.containsMatchIn(page) || MEDIA_FOLDER_REGEX.containsMatchIn(page)))
+                found to if (found) "Movie/series listing found" else "Online, but no media listing found"
             }
         } catch (_: Exception) {
-            false
+            false to "Media listing request failed"
         }
     }
 
