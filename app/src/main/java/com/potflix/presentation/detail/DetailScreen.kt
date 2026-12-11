@@ -262,7 +262,7 @@ fun DetailScreen(
                         }
 
                         if (isVideoUrl) {
-                            if (videoSources.isNotEmpty()) {
+                            if (isVideoUrl) {
                                 Text("Available quality", fontWeight = FontWeight.SemiBold)
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Row(
