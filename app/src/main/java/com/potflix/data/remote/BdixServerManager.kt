@@ -19,50 +19,52 @@ data class BdixEndpoint(
     val url: String,
     val source: String,
     val latencyMs: Long? = null,
-    val isReachable: Boolean = false
+    val isReachable: Boolean = false,
+    val hasMediaContent: Boolean = false,
+    val contentStatus: String = "Not checked",
+    val priority: Int = 99
 )
 
 @Singleton
 class BdixServerManager @Inject constructor() {
     private val sourceClient = OkHttpClient.Builder()
-        .connectTimeout(8, TimeUnit.SECONDS)
-        .readTimeout(12, TimeUnit.SECONDS)
-        .callTimeout(20, TimeUnit.SECONDS)
+        .connectTimeout(6, TimeUnit.SECONDS)
+        .readTimeout(8, TimeUnit.SECONDS)
+        .callTimeout(12, TimeUnit.SECONDS)
         .followRedirects(true)
         .build()
 
     private val client = OkHttpClient.Builder()
-        .connectTimeout(2500, TimeUnit.MILLISECONDS)
+        .connectTimeout(1800, TimeUnit.MILLISECONDS)
         .readTimeout(2500, TimeUnit.MILLISECONDS)
-        .callTimeout(4000, TimeUnit.MILLISECONDS)
+        .callTimeout(3500, TimeUnit.MILLISECONDS)
         .followRedirects(true)
         .build()
 
-    suspend fun scanAll(): List<BdixEndpoint> = withContext(Dispatchers.IO) {
-        val listRequest = Request.Builder()
-            .url("$RAW_BASE/server_list.json")
-            .header("User-Agent", "PotFlix-Android")
-            .build()
+    suspend fun scanAll(onProgress: (List<BdixEndpoint>) -> Unit = {}): List<BdixEndpoint> =
+        withContext(Dispatchers.IO) {
+            val listRequest = Request.Builder()
+                .url("$RAW_BASE/server_list.json")
+                .header("User-Agent", "PotFlix-Android")
+                .build()
 
-        val sourceFiles = sourceClient.newCall(listRequest).execute().use { response ->
-            if (!response.isSuccessful) error("BDIX source list returned HTTP ${response.code}")
-            val array = JSONArray(response.body?.string().orEmpty())
-            (0 until array.length()).map { array.getJSONObject(it).getString("url") }
-        }
+            val sourceFiles = sourceClient.newCall(listRequest).execute().use { response ->
+                if (!response.isSuccessful) error("BDIX source list returned HTTP ${response.code}")
+                val array = JSONArray(response.body?.string().orEmpty())
+                (0 until array.length()).map { array.getJSONObject(it).getString("url") }
+            }
 
-        val endpoints = coroutineScope {
-            sourceFiles.map { source ->
-                async(Dispatchers.IO) {
-                    runCatching {
-                        val request = Request.Builder()
-                            .url("$RAW_BASE/$source")
-                            .header("User-Agent", "PotFlix-Android")
-                            .build()
-                        sourceClient.newCall(request).execute().use { response ->
-                            if (!response.isSuccessful) {
-                                emptyList<BdixEndpoint>()
-                            } else {
-                                URL_REGEX.findAll(response.body?.string().orEmpty()).mapNotNull { match ->
+            val endpoints = coroutineScope {
+                sourceFiles.map { source ->
+                    async(Dispatchers.IO) {
+                        runCatching {
+                            val request = Request.Builder()
+                                .url("$RAW_BASE/$source")
+                                .header("User-Agent", "PotFlix-Android")
+                                .build()
+                            sourceClient.newCall(request).execute().use { response ->
+                                if (!response.isSuccessful) emptyList()
+                                else URL_REGEX.findAll(response.body?.string().orEmpty()).mapNotNull { match ->
                                     val url = match.value.trimEnd(',', ')', ']', '.', ';')
                                     val parsed = runCatching { java.net.URI(url) }.getOrNull()
                                         ?: return@mapNotNull null
@@ -72,31 +74,46 @@ class BdixServerManager @Inject constructor() {
                                     val normalized = if (parsed.rawQuery == null && parsed.rawFragment == null) {
                                         url.trimEnd('/') + "/"
                                     } else url
+                                    val host = parsed.host.removePrefix("www.").lowercase()
                                     BdixEndpoint(
                                         name = parsed.host.removePrefix("www."),
                                         url = normalized,
-                                        source = source
+                                        source = source,
+                                        priority = priorityFor(host)
                                     )
                                 }.toList()
                             }
+                        }.getOrElse { error ->
+                            android.util.Log.w("BdixServerManager", "Could not load BDIX source $source", error)
+                            emptyList()
                         }
-                    }.getOrElse { error ->
-                        android.util.Log.w("BdixServerManager", "Could not load BDIX source $source", error)
-                        emptyList()
                     }
-                }
-            }.awaitAll().flatten().distinctBy { it.url }
-        }
+                }.awaitAll().flatten().distinctBy { it.url }
+            }
 
-        val semaphore = Semaphore(24)
-        coroutineScope {
-            endpoints.map { endpoint ->
-                async(Dispatchers.IO) {
-                    semaphore.withPermit { probe(endpoint) }
-                }
-            }.awaitAll()
-        }.sortedWith(compareBy<BdixEndpoint> { !it.isReachable }.thenBy { it.latencyMs ?: Long.MAX_VALUE })
-    }
+            val sortedCandidates = endpoints.sortedWith(
+                compareBy<BdixEndpoint> { it.priority }.thenBy { it.name.lowercase() }
+            )
+            val results = java.util.Collections.synchronizedList(mutableListOf<BdixEndpoint>())
+            val semaphore = Semaphore(36)
+
+            coroutineScope {
+                sortedCandidates.map { endpoint ->
+                    async(Dispatchers.IO) {
+                        semaphore.withPermit {
+                            val result = probe(endpoint)
+                            results.add(result)
+                            val snapshot = synchronized(results) {
+                                results.toList().sortedWith(resultOrder)
+                            }
+                            onProgress(snapshot)
+                        }
+                    }
+                }.awaitAll()
+            }
+
+            results.toList().sortedWith(resultOrder)
+        }
 
     private fun probe(endpoint: BdixEndpoint): BdixEndpoint {
         val started = System.nanoTime()
@@ -114,15 +131,91 @@ class BdixServerManager @Inject constructor() {
                 } else response.code
             }
             val elapsed = (System.nanoTime() - started) / 1_000_000
-            endpoint.copy(latencyMs = elapsed, isReachable = status in 200..499)
+            val reachable = status in 200..399 || status == 401 || status == 403
+            if (!reachable || status >= 500) {
+                endpoint.copy(
+                    latencyMs = elapsed,
+                    isReachable = false,
+                    contentStatus = if (status >= 500) "Gateway/server error (HTTP $status)" else "No HTTP content response (HTTP $status)"
+                )
+            } else {
+                val content = checkMediaListing(endpoint.url)
+                endpoint.copy(
+                    latencyMs = elapsed,
+                    isReachable = true,
+                    hasMediaContent = content,
+                    contentStatus = if (content) "Movie/series listing found" else "Online, but no media listing found"
+                )
+            }
+        } catch (e: Exception) {
+            endpoint.copy(
+                latencyMs = null,
+                isReachable = false,
+                contentStatus = "Connection failed"
+            )
+        }
+    }
+
+    private fun checkMediaListing(url: String): Boolean {
+        return try {
+            val request = Request.Builder()
+                .url(url)
+                .header("User-Agent", "Mozilla/5.0 PotFlix-Android")
+                .header("Range", "bytes=0-524287")
+                .build()
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return false
+                val body = response.body ?: return false
+                val input = body.byteStream()
+                val output = java.io.ByteArrayOutputStream()
+                val buffer = ByteArray(8192)
+                var remaining = MAX_LISTING_BYTES
+                while (remaining > 0) {
+                    val read = input.read(buffer, 0, minOf(buffer.size, remaining))
+                    if (read <= 0) break
+                    output.write(buffer, 0, read)
+                    remaining -= read
+                }
+                val page = output.toString(Charsets.UTF_8.name())
+                val links = HREF_REGEX.findAll(page).map { it.groupValues[1].lowercase() }.toList()
+                links.any { link ->
+                    MEDIA_FILE_REGEX.containsMatchIn(link) ||
+                        (link.endsWith("/") && MEDIA_FOLDER_REGEX.containsMatchIn(link))
+                } || (page.startsWith("{") &&
+                    (MEDIA_FILE_REGEX.containsMatchIn(page) || MEDIA_FOLDER_REGEX.containsMatchIn(page)))
+            }
         } catch (_: Exception) {
-            endpoint.copy(latencyMs = null, isReachable = false)
+            false
         }
     }
 
     companion object {
         private const val RAW_BASE =
             "https://raw.githubusercontent.com/TelepathyVijay/bdix-ftp-server/main"
+        private const val MAX_LISTING_BYTES = 512 * 1024
         private val URL_REGEX = Regex("https?://[^\\s\\\"'<>]+", RegexOption.IGNORE_CASE)
+        private val HREF_REGEX = Regex("(?i)href\\s*=\\s*[\"']([^\"']+)[\"']")
+        private val MEDIA_FILE_REGEX = Regex("(?i)\\.(mkv|mp4|avi|mov|m4v|webm|ts|mpg|mpeg)(?:[?#]|$)")
+        private val MEDIA_FOLDER_REGEX = Regex("(?i)(movie|movies|film|films|series|tv.?shows|web.?series|drama|video)")
+        private val priorities = listOf(
+            listOf("iccftp", "icc-ftp", "icc ftp"),
+            listOf("dhakaflix", "dhaka-flix"),
+            listOf("discoverydflix", "discovery-dflix", "dflix"),
+            listOf("showtime"),
+            listOf("samonline", "sam-online"),
+            listOf("ftpbd"),
+            listOf("movieboxbd", "movie-box-bd"),
+            listOf("ctgmovies", "ctg-movies"),
+            listOf("ctgfun", "ctg-fun")
+        )
+
+        private fun priorityFor(host: String): Int =
+            priorities.indexOfFirst { aliases -> aliases.any { host.contains(it.replace(" ", "")) } }
+                .let { if (it < 0) 99 else it }
+
+        private val resultOrder = compareBy<BdixEndpoint> { !it.hasMediaContent }
+            .thenBy { it.priority }
+            .thenBy { !it.isReachable }
+            .thenBy { it.latencyMs ?: Long.MAX_VALUE }
     }
 }
