@@ -102,11 +102,10 @@ class BdixServerManager @Inject constructor() {
                     async(Dispatchers.IO) {
                         semaphore.withPermit {
                             val result = probe(endpoint)
-                            results.add(result)
-                            val snapshot = synchronized(results) {
-                                results.toList().sortedWith(resultOrder)
+                            synchronized(results) {
+                                results.add(result)
+                                onProgress(results.toList().sortedWith(resultOrder), sortedCandidates.size)
                             }
-                            onProgress(snapshot, sortedCandidates.size)
                         }
                     }
                 }.awaitAll()
