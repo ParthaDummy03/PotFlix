@@ -42,6 +42,7 @@ fun SettingsScreen(
     var showBdixDialog by remember { mutableStateOf(false) }
     val bdixServers by viewModel.bdixServers.collectAsState()
     val isScanningBdix by viewModel.isScanningBdix.collectAsState()
+    val bdixScanTotal by viewModel.bdixScanTotal.collectAsState()
     var bdixCategoryFilter by remember { mutableStateOf("All") }
     fun endpointCategory(endpoint: com.potflix.data.remote.BdixEndpoint): String {
         val label = (endpoint.name + " " + endpoint.url).lowercase()
@@ -175,20 +176,7 @@ fun SettingsScreen(
                 SettingsSectionTitle("About")
             }
             
-            // Removed Export Pre-Packaged Database section
-            
-            item {
-                val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
-                SettingsClickableItem(
-                    icon = Icons.Default.Info,
-                    title = "Developer Info",
-                    subtitle = "reduan.vercel.app",
-                    onClick = {
-                        uriHandler.openUri("https://reduan.vercel.app")
-                    }
-                )
-            }
-            
+            // Developer information intentionally omitted.
             item {
                 SettingsClickableItem(
                     icon = Icons.Default.Info,
@@ -264,8 +252,19 @@ fun SettingsScreen(
                     ) {
                         Text(if (isScanningBdix) "Scanning..." else "Deep Scan All / Re-probe")
                     }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Checked: ${bdixServers.size}/${if (isScanningBdix) bdixScanTotal else bdixServers.size}", style = MaterialTheme.typography.labelMedium)
+                        Text("Online: ${bdixServers.count { it.isReachable }}", color = Color(0xFF35C66B), style = MaterialTheme.typography.labelMedium)
+                        Text("Media: ${bdixServers.count { it.hasMediaContent }}", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
+                    }
                     if (isScanningBdix) {
-                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        LinearProgressIndicator(
+                            progress = { if (bdixScanTotal > 0) bdixServers.size.toFloat() / bdixScanTotal else 0f },
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -290,7 +289,7 @@ fun SettingsScreen(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clickable(enabled = endpoint.isReachable) {
+                                        .clickable(enabled = endpoint.isReachable && endpoint.hasMediaContent) {
                                             viewModel.selectBdixServer(endpoint)
                                             showBdixDialog = false
                                         }
@@ -305,10 +304,14 @@ fun SettingsScreen(
                                             color = Color.White.copy(alpha = 0.55f)
                                         )
                                         Text(
-                                            if (endpoint.isReachable) "Online · ${endpoint.latencyMs} ms · ${endpoint.source}"
-                                            else "Offline / no HTTP response · ${endpoint.source}",
+                                            "${if (endpoint.isReachable) "Online" else "Offline"} · ${endpoint.latencyMs?.let { "$it ms" } ?: "—"} · ${endpoint.contentStatus}" +
+                                                if (endpoint.priority < 99) " · Priority server" else "",
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = if (endpoint.isReachable) MaterialTheme.colorScheme.primary else Color.LightGray
+                                            color = when {
+                                                endpoint.hasMediaContent -> Color(0xFF35C66B)
+                                                endpoint.isReachable -> MaterialTheme.colorScheme.tertiary
+                                                else -> Color.LightGray
+                                            }
                                         )
                                     }
                                     if (activeServer.type == com.potflix.data.local.preferences.ServerType.BDIX &&
@@ -318,7 +321,7 @@ fun SettingsScreen(
                                     } else {
                                         RadioButton(
                                             selected = false,
-                                            enabled = endpoint.isReachable,
+                                            enabled = endpoint.isReachable && endpoint.hasMediaContent,
                                             onClick = {
                                                 viewModel.selectBdixServer(endpoint)
                                                 showBdixDialog = false
