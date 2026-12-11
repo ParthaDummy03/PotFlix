@@ -243,7 +243,7 @@ fun VlcVideoPlayer(
                 MediaPlayer.Event.Buffering -> isBuffering = event.buffering < 100f
                 MediaPlayer.Event.Paused -> isPlaying = false
                 MediaPlayer.Event.EncounteredError -> {
-                    val nextSource = remainingFallbackUrls.removeFirstOrNull()
+                    val nextSource = if (remainingFallbackUrls.isNotEmpty()) remainingFallbackUrls.removeAt(0) else null
                     if (nextSource != null) {
                         android.util.Log.w("PotFlixPlayer", "Current source failed; trying fallback: $nextSource")
                         currentStreamUrl = nextSource
