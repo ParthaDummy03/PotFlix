@@ -281,9 +281,50 @@ class MovieRepositoryImpl @Inject constructor(
     }
 
     override suspend fun getMovieStreamUrl(folderUrl: String): Result<String> {
-        // If it's a direct file URL, just return it.
-        // Or if it's already a quality URL from videos list, just use it.
-        return Result.success(folderUrl)
+        fun isVideoFile(url: String): Boolean {
+            val path = runCatching { java.net.URI(url).path }.getOrNull()
+                ?: url.substringBefore('?').substringBefore('#')
+            return path.substringAfterLast('.', "").lowercase() in
+                setOf("mkv", "mp4", "avi", "wmv", "mov", "flv", "webm", "ts", "m2ts", "vob", "m4v")
+        }
+
+        if (isVideoFile(folderUrl)) return Result.success(folderUrl)
+
+        return try {
+            val activeServer = serverPreferences.activeServer.value
+            val scraper = if (activeServer.type == com.potflix.data.local.preferences.ServerType.ALIST) {
+                aListScraper
+            } else {
+                PotFlixScraper
+            }
+
+            suspend fun findVideos(url: String, depth: Int): List<com.potflix.data.remote.ScrapedEntry> {
+                val entries = scraper.scrapeDirectory(url)
+                val directVideos = entries.filter { it.isVideo || isVideoFile(it.url) }
+                if (directVideos.isNotEmpty() || depth >= 2) return directVideos
+
+                return entries.filter { it.isDirectory }.take(20).flatMap { folder ->
+                    findVideos(folder.url, depth + 1)
+                }
+            }
+
+            val videos = findVideos(folderUrl, 0)
+            val bestVideo = videos.maxByOrNull { entry ->
+                val quality = entry.quality ?: entry.name
+                when {
+                    Regex("2160p|4k", RegexOption.IGNORE_CASE).containsMatchIn(quality) -> 4
+                    Regex("1080p", RegexOption.IGNORE_CASE).containsMatchIn(quality) -> 3
+                    Regex("720p", RegexOption.IGNORE_CASE).containsMatchIn(quality) -> 2
+                    Regex("480p", RegexOption.IGNORE_CASE).containsMatchIn(quality) -> 1
+                    else -> 0
+                }
+            } ?: return Result.failure(IllegalStateException("No playable video file found in this folder."))
+
+            Result.success(bestVideo.url)
+        } catch (e: Exception) {
+            android.util.Log.e("MovieRepositoryImpl", "Failed to resolve movie folder: $folderUrl", e)
+            Result.failure(e)
+        }
     }
 
     override suspend fun getTmdbSeasonDetails(tvId: Int, seasonNumber: Int): Result<com.potflix.data.remote.TmdbSeasonResponse> {
