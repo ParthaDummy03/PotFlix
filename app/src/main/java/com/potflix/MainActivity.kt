@@ -28,7 +28,12 @@ class MainActivity : ComponentActivity() {
             PotFlixTheme {
                 val navController = rememberNavController()
                 val isTv = remember { com.potflix.util.TvUtils.isTelevision(this@MainActivity) }
-                val startDest = if (serverPreferences.isOnboardingCompleted()) com.potflix.presentation.navigation.Screen.Home.route else com.potflix.presentation.navigation.Screen.Onboarding.route
+                val hasSelectedBdix = serverPreferences.activeServer.value.type == com.potflix.data.local.preferences.ServerType.BDIX
+                val startDest = if (serverPreferences.isOnboardingCompleted() && hasSelectedBdix) {
+                    com.potflix.presentation.navigation.Screen.Home.route
+                } else {
+                    com.potflix.presentation.navigation.Screen.Onboarding.route
+                }
                 
                 if (isTv) {
                     // TV Layout: Side Rail + Content
