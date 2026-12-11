@@ -355,55 +355,70 @@ class SyncWorker @AssistedInject constructor(
             if (parsedTitle.isBlank() || parsedTitle.matches(Regex("(19|20)\\d{2}"))) continue
 
             try {
-                val contents = scraper.scrapeDirectory(mf.url)
-                val allVideos = contents.filter { it.isVideo || Regex("(?i)\\.(mkv|mp4|avi|mov|m4v|webm|ts)$").containsMatchIn(it.url) }
-                if (allVideos.isEmpty()) {
-                    Log.d("SyncWorker", "No direct media files in ${mf.url}; keep searching child folders")
-                    continue
+                suspend fun collectMedia(folderUrl: String, depth: Int): List<com.potflix.data.remote.ScrapedEntry> {
+                    val entries = scraper.scrapeDirectory(folderUrl)
+                    val videos = entries.filter { it.isVideo }
+                    if (videos.isNotEmpty() || depth >= 2) return videos
+                    val nested = mutableListOf<com.potflix.data.remote.ScrapedEntry>()
+                    for (child in entries.filter { it.isDirectory }.take(12)) {
+                        nested.addAll(collectMedia(child.url, depth + 1))
+                    }
+                    return nested
                 }
 
-                var movieId = movieDao.getMovieIdByTitleAndYear(parsedTitle, parsedYear)
-                if (movieId == null) {
-                    val tmdbMatch = try {
-                        val tmdbSearch = api.searchMovie(parsedTitle, parsedYear)
-                        tmdbSearch.results.firstOrNull() ?: tmdbSearch.results.firstOrNull()
+                val contents = scraper.scrapeDirectory(mf.url)
+                val allVideos = (contents.filter { it.isVideo } +
+                    contents.filter { it.isDirectory }.take(12).flatMap { child ->
+                        collectMedia(child.url, 1)
+                    }).distinctBy { it.url }
+                if (allVideos.isEmpty()) continue
+
+                val existingBeforeLock = movieDao.getMovieIdByTitleAndYear(parsedTitle, parsedYear)
+                val tmdbMatch = if (existingBeforeLock == null) {
+                    try {
+                        api.searchMovie(parsedTitle, parsedYear).results.firstOrNull()
                     } catch (e: Exception) {
                         Log.w("SyncWorker", "TMDB lookup failed for $parsedTitle", e)
                         null
                     }
-                    val insertedId = movieDao.insertMovie(
-                        com.potflix.data.local.entity.MovieEntity(
-                            title = parsedTitle,
-                            year = parsedYear,
-                            posterUrl = contents.find { it.isImage }?.url
-                                ?: tmdbMatch?.posterPath?.let { "https://image.tmdb.org/t/p/w342$it" },
-                            category = categoryName,
-                            region = null,
-                            tmdbId = tmdbMatch?.id?.toLong(),
-                            overview = tmdbMatch?.overview,
-                            rating = tmdbMatch?.voteAverage,
-                            isImdbTop250 = false
-                        )
-                    )
-                    movieId = if (insertedId > 0) insertedId
-                        else movieDao.getMovieIdByTitleAndYear(parsedTitle, parsedYear)
-                }
+                } else null
 
-                if (movieId != null && movieId > 0) {
-                    val knownUrls = movieDao.getVideoUrlsForMovie(movieId).filterNotNull().toSet()
-                    for (video in allVideos) {
-                        if (video.url !in knownUrls) {
-                            movieDao.insertVideo(
-                                com.potflix.data.local.entity.VideoEntity(
-                                    movieId = movieId,
-                                    quality = video.quality ?: mf.quality ?: "720p",
-                                    url = video.url,
-                                    fileName = video.name
-                                )
+                catalogMutex.withLock {
+                    var movieId = movieDao.getMovieIdByTitleAndYear(parsedTitle, parsedYear)
+                    if (movieId == null) {
+                        val insertedId = movieDao.insertMovie(
+                            com.potflix.data.local.entity.MovieEntity(
+                                title = parsedTitle,
+                                year = parsedYear,
+                                posterUrl = contents.find { it.isImage }?.url
+                                    ?: tmdbMatch?.posterPath?.let { "https://image.tmdb.org/t/p/w342$it" },
+                                category = categoryName,
+                                region = null,
+                                tmdbId = tmdbMatch?.id?.toLong(),
+                                overview = tmdbMatch?.overview,
+                                rating = tmdbMatch?.voteAverage,
+                                isImdbTop250 = false
                             )
+                        )
+                        movieId = if (insertedId > 0) insertedId
+                            else movieDao.getMovieIdByTitleAndYear(parsedTitle, parsedYear)
+                    }
+
+                    if (movieId != null && movieId > 0) {
+                        val knownUrls = movieDao.getVideoUrlsForMovie(movieId).filterNotNull().toMutableSet()
+                        for (video in allVideos) {
+                            if (knownUrls.add(video.url)) {
+                                movieDao.insertVideo(
+                                    com.potflix.data.local.entity.VideoEntity(
+                                        movieId = movieId,
+                                        quality = video.quality ?: mf.quality ?: "720p",
+                                        url = video.url,
+                                        fileName = video.name
+                                    )
+                                )
+                            }
                         }
                     }
-                    Log.d("SyncWorker", "Added ${allVideos.size} source candidates for $parsedTitle ($parsedYear)")
                 }
             } catch (e: Exception) {
                 Log.e("SyncWorker", "Failed to process movie ${mf.url}", e)
@@ -494,39 +509,46 @@ class SyncWorker @AssistedInject constructor(
         val seriesYear = Regex("\\b(19|20)\\d{2}\\b").find(seriesTitleRaw)?.value ?: ""
         if (title.isBlank()) return
         try {
-            var movieId = movieDao.getMovieIdByTitleAndYear(title, seriesYear)
-            if (movieId == null) {
-                val tmdbMatch = try {
+            val existingBeforeLock = movieDao.getMovieIdByTitleAndYear(title, seriesYear)
+            val tmdbMatch = if (existingBeforeLock == null) {
+                try {
                     api.searchTv(title, null).results.firstOrNull()
                 } catch (e: Exception) {
                     Log.w("SyncWorker", "TV metadata lookup failed for $title", e)
                     null
                 }
-                val insertedId = movieDao.insertMovie(
-                    com.potflix.data.local.entity.MovieEntity(
-                        title = title,
-                        year = seriesYear,
-                        posterUrl = tmdbMatch?.posterPath?.let { "https://image.tmdb.org/t/p/w342$it" },
-                        category = categoryName,
-                        region = "English",
-                        tmdbId = tmdbMatch?.id?.toLong(),
-                        overview = tmdbMatch?.overview,
-                        rating = tmdbMatch?.voteAverage
-                    )
-                )
-                movieId = if (insertedId > 0) insertedId else movieDao.getMovieIdByTitleAndYear(title, seriesYear)
-            }
-            if (movieId != null && movieId > 0) {
-                val knownUrls = movieDao.getVideoUrlsForMovie(movieId).filterNotNull().toSet()
-                if (folderUrl !in knownUrls) {
-                    movieDao.insertVideo(
-                        com.potflix.data.local.entity.VideoEntity(
-                            movieId = movieId,
-                            quality = "Tv & Web Series",
-                            url = folderUrl,
-                            fileName = title
+            } else null
+
+            catalogMutex.withLock {
+                var movieId = movieDao.getMovieIdByTitleAndYear(title, seriesYear)
+                if (movieId == null) {
+                    val insertedId = movieDao.insertMovie(
+                        com.potflix.data.local.entity.MovieEntity(
+                            title = title,
+                            year = seriesYear,
+                            posterUrl = tmdbMatch?.posterPath?.let { "https://image.tmdb.org/t/p/w342$it" },
+                            category = categoryName,
+                            region = "English",
+                            tmdbId = tmdbMatch?.id?.toLong(),
+                            overview = tmdbMatch?.overview,
+                            rating = tmdbMatch?.voteAverage
                         )
                     )
+                    movieId = if (insertedId > 0) insertedId
+                        else movieDao.getMovieIdByTitleAndYear(title, seriesYear)
+                }
+                if (movieId != null && movieId > 0) {
+                    val knownUrls = movieDao.getVideoUrlsForMovie(movieId).filterNotNull().toSet()
+                    if (folderUrl !in knownUrls) {
+                        movieDao.insertVideo(
+                            com.potflix.data.local.entity.VideoEntity(
+                                movieId = movieId,
+                                quality = "Tv & Web Series",
+                                url = folderUrl,
+                                fileName = title
+                            )
+                        )
+                    }
                 }
             }
         } catch (e: Exception) {
