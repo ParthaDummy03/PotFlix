@@ -33,6 +33,14 @@ import androidx.navigation.NavController
 import coil.compose.AsyncImage
 import com.potflix.presentation.navigation.Screen
 
+private fun isDirectVideoUrl(url: String): Boolean {
+    if (url.isBlank()) return false
+    val path = runCatching { java.net.URI(url).path }.getOrNull()
+        ?: url.substringBefore('?').substringBefore('#')
+    return path.substringAfterLast('.', "").lowercase() in
+        setOf("mkv", "mp4", "avi", "wmv", "mov", "flv", "webm", "ts", "m2ts", "vob", "m4v")
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DetailScreen(
@@ -48,7 +56,12 @@ fun DetailScreen(
     val selectedSeason = seasons.getOrNull(selectedSeasonIndex)
     
     val context = androidx.compose.ui.platform.LocalContext.current
-    val videoSources = movie?.videos.orEmpty().distinctBy { it.quality to it.url }
+    val videoSources = movie?.videos.orEmpty()
+        .distinctBy { it.quality to it.url }
+        .filter { source ->
+            source.quality.lowercase() in setOf("480p", "720p", "1080p") &&
+                isDirectVideoUrl(source.url)
+        }
     var selectedVideoUrl by remember(movie?.url, videoSources) {
         mutableStateOf(movie?.url ?: "")
     }
@@ -238,12 +251,7 @@ fun DetailScreen(
                     Spacer(modifier = Modifier.height(24.dp))
                     
                     if (seasons.isEmpty()) {
-                        val isVideoUrl = movie?.url?.let { 
-                            it.endsWith(".mkv", true) || 
-                            it.endsWith(".mp4", true) || 
-                            it.endsWith(".avi", true) || 
-                            it.endsWith(".webm", true) 
-                        } == true
+                        val isVideoUrl = isDirectVideoUrl(movie?.url.orEmpty())
                         
                         if (streamError != null) {
                             Text(
@@ -254,16 +262,20 @@ fun DetailScreen(
                         }
 
                         if (isVideoUrl) {
-                            if (videoSources.size > 1) {
+                            if (videoSources.isNotEmpty()) {
                                 Text("Available quality", fontWeight = FontWeight.SemiBold)
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    videoSources.sortedByDescending { quality ->
-                                        when (quality.quality.lowercase()) {
-                                            "4k" -> 4
+                                    FilterChip(
+                                        selected = selectedVideoUrl == movie?.url,
+                                        onClick = { selectedVideoUrl = movie?.url.orEmpty() },
+                                        label = { Text("AUTO") }
+                                    )
+                                    videoSources.sortedByDescending { source ->
+                                        when (source.quality.lowercase()) {
                                             "1080p" -> 3
                                             "720p" -> 2
                                             "480p" -> 1
