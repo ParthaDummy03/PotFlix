@@ -50,6 +50,12 @@ class ServerPreferences @Inject constructor(
         _activeServer.value = getActiveServerConfig()
     }
 
+    fun isInitialBdixScanCompleted(): Boolean = prefs.getBoolean("bdix_initial_scan_completed", false)
+
+    fun setInitialBdixScanCompleted(completed: Boolean) {
+        prefs.edit().putBoolean("bdix_initial_scan_completed", completed).apply()
+    }
+
     fun isOnboardingCompleted(): Boolean {
         return prefs.getBoolean("onboarding_completed", false)
     }
