@@ -205,19 +205,14 @@ class SyncWorker @AssistedInject constructor(
         depth: Int,
         scraper: com.potflix.data.remote.DirectoryScraper
     ) {
-        if (depth > 3) return
+        if (depth > 1) return
         val entries = scraper.scrapeDirectory(url)
         if (entries.isEmpty()) return
         for (folder in entries.filter { it.isDirectory }) {
             val name = folder.name.trim()
-            val isSeason = Regex("(?i)^(season|s)\\s*\\d+").containsMatchIn(name)
-            val looksLikeSeries = Regex("(?i).*(tv\\s*(mini\\s*)?series|web.?series|\\(19\\d{2}|\\(20\\d{2}).*").containsMatchIn(name)
-            if (isSeason) continue
-            if (looksLikeSeries || depth >= 1) {
-                processSeriesFolder(name, folder.url, category)
-            } else {
-                crawlTvSource(folder.url, category, depth + 1, scraper)
-            }
+            if (Regex("(?i)^(season|s)\\s*\\d+").containsMatchIn(name)) continue
+            // Each configured TV root points directly to a show collection.
+            processSeriesFolder(name, folder.url, category)
         }
     }
 
@@ -490,9 +485,10 @@ class SyncWorker @AssistedInject constructor(
 
     private suspend fun processSeriesFolder(seriesTitleRaw: String, folderUrl: String, categoryName: String) {
         val title = seriesTitleRaw.substringBefore("(").trim().ifBlank { seriesTitleRaw }
+        val seriesYear = Regex("\\b(19|20)\\d{2}\\b").find(seriesTitleRaw)?.value ?: ""
         if (title.isBlank()) return
         try {
-            var movieId = movieDao.getMovieIdByTitleAndYear(title, "")
+            var movieId = movieDao.getMovieIdByTitleAndYear(title, seriesYear)
             if (movieId == null) {
                 val tmdbMatch = try {
                     api.searchTv(title, null).results.firstOrNull()
@@ -503,7 +499,7 @@ class SyncWorker @AssistedInject constructor(
                 val insertedId = movieDao.insertMovie(
                     com.potflix.data.local.entity.MovieEntity(
                         title = title,
-                        year = Regex("\\b(19|20)\\d{2}\\b").find(seriesTitleRaw)?.value ?: "",
+                        year = seriesYear,
                         posterUrl = tmdbMatch?.posterPath?.let { "https://image.tmdb.org/t/p/w342$it" },
                         category = categoryName,
                         region = "English",
@@ -512,7 +508,7 @@ class SyncWorker @AssistedInject constructor(
                         rating = tmdbMatch?.voteAverage
                     )
                 )
-                movieId = if (insertedId > 0) insertedId else movieDao.getMovieIdByTitleAndYear(title, "")
+                movieId = if (insertedId > 0) insertedId else movieDao.getMovieIdByTitleAndYear(title, seriesYear)
             }
             if (movieId != null && movieId > 0) {
                 val knownUrls = movieDao.getVideoUrlsForMovie(movieId).filterNotNull().toSet()
