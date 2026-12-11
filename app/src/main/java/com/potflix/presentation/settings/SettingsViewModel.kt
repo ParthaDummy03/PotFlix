@@ -74,8 +74,17 @@ class SettingsViewModel @Inject constructor(
             _toastMessage.value = "Loading BDIX sources and testing endpoints..."
             try {
                 _bdixServers.value = bdixServerManager.scanAll()
-                val online = _bdixServers.value.count { it.isReachable }
-                _toastMessage.value = "BDIX scan complete: $online reachable of ${_bdixServers.value.size}"
+                val onlineServers = _bdixServers.value.filter { it.isReachable }
+                val fastest = onlineServers.minByOrNull { it.latencyMs ?: Long.MAX_VALUE }
+                if (fastest != null && (
+                    serverPreferences.activeServer.value.type != com.potflix.data.local.preferences.ServerType.BDIX ||
+                    serverPreferences.activeServer.value.baseUrl != fastest.url
+                )) {
+                    serverPreferences.setBdixServer(fastest.name, fastest.url)
+                    syncDatabase()
+                    _showRestartDialog.value = true
+                }
+                _toastMessage.value = "BDIX scan complete: ${onlineServers.size} reachable of ${_bdixServers.value.size}. Fastest: ${fastest?.name ?: "none"}"
             } catch (e: Exception) {
                 _toastMessage.value = "BDIX scan failed: ${e.message ?: "Unknown error"}"
             } finally {
