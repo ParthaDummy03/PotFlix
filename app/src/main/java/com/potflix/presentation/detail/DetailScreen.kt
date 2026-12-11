@@ -18,6 +18,8 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -59,22 +61,34 @@ fun DetailScreen(
     
     val context = androidx.compose.ui.platform.LocalContext.current
     val videoSources = movie?.videos.orEmpty()
-        .distinctBy { it.quality to it.url }
-        .filter { source ->
-            source.quality.lowercase() in setOf("480p", "720p", "1080p") &&
-                isDirectVideoUrl(source.url)
+        .distinctBy { it.url }
+        .filter { source -> isDirectVideoUrl(source.url) }
+    var latencyOrderedSources by remember(videoSources) {
+        mutableStateOf(videoSources)
+    }
+    LaunchedEffect(videoSources) {
+        latencyOrderedSources = withContext(Dispatchers.IO) {
+            videoSources.map { source ->
+                val latency = runCatching {
+                    val connection = java.net.URL(source.url).openConnection() as java.net.HttpURLConnection
+                    connection.requestMethod = "HEAD"
+                    connection.connectTimeout = 1800
+                    connection.readTimeout = 2200
+                    val started = System.nanoTime()
+                    connection.connect()
+                    connection.responseCode
+                    val elapsed = (System.nanoTime() - started) / 1_000_000
+                    connection.disconnect()
+                    if (elapsed >= 0) elapsed else Long.MAX_VALUE
+                }.getOrDefault(Long.MAX_VALUE)
+                source to latency
+            }.sortedBy { it.second }.map { it.first }
         }
+    }
     val autoVideoUrl = if (isDirectVideoUrl(movie?.url.orEmpty())) {
         movie?.url.orEmpty()
     } else {
-        videoSources.maxByOrNull { source ->
-            when (source.quality.lowercase()) {
-                "1080p" -> 3
-                "720p" -> 2
-                "480p" -> 1
-                else -> 0
-            }
-        }?.url.orEmpty()
+        latencyOrderedSources.firstOrNull()?.url.orEmpty()
     }
     var selectedVideoUrl by remember(movie?.url, videoSources) {
         mutableStateOf(autoVideoUrl)
@@ -88,6 +102,10 @@ fun DetailScreen(
                 putExtra("streamUrl", streamUrl)
                 putExtra("title", title)
                 putExtra("playbackPosition", pos)
+                putStringArrayListExtra(
+                    "fallbackUrls",
+                    ArrayList(latencyOrderedSources.map { it.url }.filter { it != streamUrl })
+                )
             }
         )
     }
