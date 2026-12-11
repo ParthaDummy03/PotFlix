@@ -81,76 +81,9 @@ class SyncWorker @AssistedInject constructor(
                     }
                 }
 
-                // 2. Fallback to live server discovery
-                val server = serverPreferences.activeServer.value
-                if (server.type == com.potflix.data.local.preferences.ServerType.ALIST) {
-                    val bases = listOf(
-                        "Movies" to "${server.baseUrl}movies",
-                        "TV Series" to "${server.baseUrl}tv-series",
-                        "Anime" to "${server.baseUrl}anime"
-                    )
-                    var currentPct = 10f
-                    val pctPerBase = 90f / bases.size
-                    for ((parentType, baseUrl) in bases) {
-                        try {
-                            setProgress(workDataOf("progress_msg" to "Scanning $parentType...", "progress_pct" to currentPct))
-                            val entries = aListScraper.scrapeDirectory(baseUrl)
-                            val folders = entries.filter { it.isDirectory }
-                            
-                            val pctPerFolder = pctPerBase / Math.max(1, folders.size)
-                            for ((i, f) in folders.withIndex()) {
-                                val folderPct = currentPct + (i * pctPerFolder)
-                                setProgress(workDataOf("progress_msg" to "Fetching ${f.name}...", "progress_pct" to folderPct))
-                                
-                                val isTv = parentType == "TV Series" || f.name.contains("tvshows", ignoreCase = true)
-                                if (isTv) {
-                                    syncTvSeries(f.name, f.url)
-                                } else {
-                                    syncMovies(f.name, f.url, listOf("2026", "2025", "2024", "2023"), folderPct, folderPct + pctPerFolder, isFullSync)
-                                }
-                            }
-                        } catch (e: Exception) {}
-                        currentPct += pctPerBase
-                    }
-                } else if (server.type == com.potflix.data.local.preferences.ServerType.FTP) {
-                    val ftpBase = server.baseUrl
-                    val bases = listOf(
-                        "Hollywood" to "${ftpBase}English%20Movies/",
-                        "Bollywood" to "${ftpBase}Hindi%20Movies/",
-                        "Animation" to "${ftpBase}Animation%20Movies/",
-                        "South Indian" to "${ftpBase}South%20Indian%20Movies/"
-                    )
-                    var currentPct = 10f
-                    val pctPerBase = 60f / bases.size
-                    for ((catName, baseUrl) in bases) {
-                        syncMovies(catName, baseUrl, listOf("2026", "2025", "2024", "2023"), currentPct, currentPct + pctPerBase, isFullSync)
-                        currentPct += pctPerBase
-                    }
-                    syncTvSeries("TV Series", "${ftpBase}TV-WEB-Series/")
-                } else if (server.type == com.potflix.data.local.preferences.ServerType.BDIX) {
-                    val scraper = PotFlixScraper
-                    val rootEntries = scraper.scrapeDirectory(server.baseUrl)
-                    val folders = rootEntries.filter { it.isDirectory }
-                    if (folders.isEmpty()) {
-                        setProgress(workDataOf("progress_msg" to "No browsable folders found at this BDIX endpoint.", "progress_pct" to 100f))
-                    } else {
-                        val pctPerFolder = 90f / folders.size
-                        for ((index, folder) in folders.withIndex()) {
-                            val label = when {
-                                folder.name.contains("anime", true) -> "Anime"
-                                folder.name.contains("tv", true) || folder.name.contains("series", true) || folder.name.contains("web", true) -> "Web"
-                                else -> "Streaming"
-                            }
-                            val progress = 10f + index * pctPerFolder
-                            setProgress(workDataOf("progress_msg" to "Scanning $label: ${folder.name}", "progress_pct" to progress))
-                            if (label == "Web" || label == "Anime") {
-                                syncTvSeries(label, folder.url)
-                            } else {
-                                syncMovies(label, folder.url, listOf("2026", "2025", "2024", "2023", "2022"), progress, progress + pctPerFolder, isFullSync)
-                            }
-                        }
-                    }
-                }
+                // Always build the catalog from every configured content source.
+                syncAllConfiguredSources()
+
             }
 
             setProgress(workDataOf("progress_msg" to "Sync completed successfully!", "progress_pct" to 100f))
@@ -159,6 +92,132 @@ class SyncWorker @AssistedInject constructor(
         } catch (e: Exception) {
             Log.e("SyncWorker", "Sync failed", e)
             Result.failure()
+        }
+    }
+
+    private suspend fun syncAllConfiguredSources() {
+        data class SourceRoot(val label: String, val url: String, val tv: Boolean = false)
+
+        val movieRoots = listOf(
+            SourceRoot("CTG English", "https://ftp.ctgfun.com/English/"),
+            SourceRoot("CTG Hindi", "https://ftp.ctgfun.com/Indian/Hindi%20Movies/"),
+            SourceRoot("CTG South Indian", "https://ftp.ctgfun.com/Indian/South%20Indian%20Movies/"),
+            SourceRoot("CTG Others", "https://ftp.ctgfun.com/Others/"),
+            SourceRoot("Plus English", "https://fs.plus.net.bd/Movies/English/"),
+            SourceRoot("Plus Hindi", "https://fs.plus.net.bd/Movies/Hindi/"),
+            SourceRoot("Plus Indian Bangla", "https://fs.plus.net.bd/Movies/Indian-Bangla/"),
+            SourceRoot("Plus South Indian", "https://fs.plus.net.bd/Movies/South-Indian/"),
+            SourceRoot("Plus Asian Anime", "https://fs.plus.net.bd/Movies/Asian-Anime/")
+        ) + (1..11).flatMap { disk ->
+            listOf(
+                SourceRoot("CTG Movie Disk $disk", "https://movie.ctgfun.com/disk$disk/"),
+                SourceRoot("CTG Media Disk $disk", "https://media.ctgfun.com/disk$disk/")
+            )
+        } + listOf(
+            SourceRoot("CTG Download", "https://dl.ctgfun.com/"),
+            SourceRoot("CTG Data", "https://data.ctgfun.com/")
+        )
+
+        val tvRoots = listOf(
+            SourceRoot("CTG TV Series", "https://ftp.ctgfun.com/TV_Series/", true),
+            SourceRoot("Plus TV Shows", "https://fs.plus.net.bd/Shows/Tv-Shows/", true),
+            SourceRoot("Plus Indian Web Series", "https://fs.plus.net.bd/Shows/Indian-Web-Series/", true),
+            SourceRoot("Plus Anime Shows", "https://fs.plus.net.bd/Shows/Anime-Shows/", true)
+        )
+
+        val scraper = PotFlixScraper
+        var completed = 0
+        val total = movieRoots.size + tvRoots.size
+
+        for (root in movieRoots) {
+            try {
+                setProgress(workDataOf(
+                    "progress_msg" to "Scanning ${root.label}...",
+                    "progress_pct" to (completed * 100f / total)
+                ))
+                crawlMovieSource(root.url, root.label, 0, scraper)
+            } catch (e: Exception) {
+                Log.w("SyncWorker", "Source unavailable: ${root.url}", e)
+            }
+            completed++
+        }
+
+        for (root in tvRoots) {
+            try {
+                setProgress(workDataOf(
+                    "progress_msg" to "Scanning ${root.label}...",
+                    "progress_pct" to (completed * 100f / total)
+                ))
+                crawlTvSource(root.url, root.label, 0, scraper)
+            } catch (e: Exception) {
+                Log.w("SyncWorker", "TV source unavailable: ${root.url}", e)
+            }
+            completed++
+        }
+    }
+
+    private suspend fun crawlMovieSource(
+        url: String,
+        category: String,
+        depth: Int,
+        scraper: com.potflix.data.remote.DirectoryScraper
+    ) {
+        if (depth > 4) return
+        val entries = scraper.scrapeDirectory(url)
+        if (entries.isEmpty()) return
+
+        val yearFolder = entries.filter {
+            it.isDirectory && it.name.matches(Regex("^\\(?((19|20)\\d{2})\\)?$"))
+        }
+        if (yearFolder.isNotEmpty()) {
+            for (year in yearFolder) {
+                val yearEntries = scraper.scrapeDirectory(year.url)
+                processMovieFolders(yearEntries.filter { it.isDirectory }, category, year.name.filter(Char::isDigit), scraper)
+            }
+            return
+        }
+
+        val movieFolders = entries.filter { entry ->
+            entry.isDirectory && (
+                Regex(".*\\((19|20)\\d{2}\\).*").matches(entry.name) ||
+                Regex(".*\\b(19|20)\\d{2}\\b.*").matches(entry.name)
+            )
+        }
+        if (movieFolders.isNotEmpty()) {
+            processMovieFolders(movieFolders, category, "", scraper)
+        }
+
+        val ignoredNames = setOf("apps", "games", "software", "tutorials", "streamx", "plex", "live")
+        val structuralFolders = entries.filter { entry ->
+            entry.isDirectory &&
+                entry !in movieFolders &&
+                entry !in yearFolder &&
+                entry.name.trimEnd('/').lowercase() !in ignoredNames
+        }
+        for (folder in structuralFolders) {
+            crawlMovieSource(folder.url, category, depth + 1, scraper)
+        }
+    }
+
+    private suspend fun crawlTvSource(
+        url: String,
+        category: String,
+        depth: Int,
+        scraper: com.potflix.data.remote.DirectoryScraper
+    ) {
+        if (depth > 3) return
+        val entries = scraper.scrapeDirectory(url)
+        if (entries.isEmpty()) return
+        for (folder in entries.filter { it.isDirectory }) {
+            val name = folder.name.trim()
+            val isSeason = Regex("(?i)^(season|s)\\s*\\d+").containsMatchIn(name)
+            val looksLikeSeries = Regex("(?i).*(tv\\s*(mini\\s*)?series|web.?series|\\(19\\d{2}|\\(20\\d{2}).*").containsMatchIn(name)
+            if (isSeason) continue
+            if (looksLikeSeries || depth >= 1) {
+                processSeriesFolder(name, folder.url, category)
+            } else {
+                crawlTvSource(folder.url, category, depth + 1, scraper)
+            }
         }
     }
 
@@ -280,83 +339,73 @@ class SyncWorker @AssistedInject constructor(
         }
     }
 
-    private suspend fun processMovieFolders(folders: List<com.potflix.data.remote.ScrapedEntry>, categoryName: String, defaultYear: String, scraper: com.potflix.data.remote.DirectoryScraper) {
-        // Movies might be folders (FTP / some CDNs) or directly video files (sometimes)
-        // Here we primarily look for folders that contain the movie, or fallback
+    private suspend fun processMovieFolders(
+        folders: List<com.potflix.data.remote.ScrapedEntry>,
+        categoryName: String,
+        defaultYear: String,
+        scraper: com.potflix.data.remote.DirectoryScraper
+    ) {
         for (mf in folders.filter { it.isDirectory }) {
-            val parsedTitle = mf.title ?: mf.name
-            val parsedYear = mf.year?.toString() ?: defaultYear
-            
-            // Check if already in DB
-            val existing = movieDao.getMovieIdByTitleAndYear(parsedTitle, parsedYear)
-            if (existing == null) {
-                try {
-                    Log.d("SyncWorker", "New movie discovered: $parsedTitle ($parsedYear)")
-                    
-                    // Scrape video files
-                    val contents = scraper.scrapeDirectory(mf.url)
-                    val allVideos = contents.filter { it.isVideo }
-                    val ftpPoster = contents.find { it.isImage }?.url
-                    
-                    // Fetch TMDB metadata safely
+            val parsedTitle = (mf.title ?: mf.name).substringBeforeLast(" (").trim()
+                .ifBlank { mf.title ?: mf.name }
+            val parsedYear = mf.year?.toString()
+                ?: Regex("\\b(19|20)\\d{2}\\b").find(mf.name)?.value
+                ?: defaultYear
+            if (parsedTitle.isBlank() || parsedTitle.matches(Regex("(19|20)\\d{2}"))) continue
+
+            try {
+                val contents = scraper.scrapeDirectory(mf.url)
+                val allVideos = contents.filter { it.isVideo || Regex("(?i)\\.(mkv|mp4|avi|mov|m4v|webm|ts)$").containsMatchIn(it.url) }
+                if (allVideos.isEmpty()) {
+                    Log.d("SyncWorker", "No direct media files in ${mf.url}; keep searching child folders")
+                    continue
+                }
+
+                var movieId = movieDao.getMovieIdByTitleAndYear(parsedTitle, parsedYear)
+                if (movieId == null) {
                     val tmdbMatch = try {
                         val tmdbSearch = api.searchMovie(parsedTitle, parsedYear)
-                        tmdbSearch.results.firstOrNull {
-                            when (categoryName) {
-                                "Bollywood" -> it.originalLanguage == "hi"
-                                "South Indian" -> it.originalLanguage in listOf("te", "ta", "ml", "kn")
-                                "Tollywood" -> it.originalLanguage == "bn"
-                                "Hollywood", "Animation", "Foreign" -> it.originalLanguage == "en" || it.originalLanguage != "hi"
-                                else -> true
-                            }
-                        } ?: tmdbSearch.results.firstOrNull()
+                        tmdbSearch.results.firstOrNull() ?: tmdbSearch.results.firstOrNull()
                     } catch (e: Exception) {
-                        Log.w("SyncWorker", "Failed to fetch TMDB for $parsedTitle: ${e.message}")
+                        Log.w("SyncWorker", "TMDB lookup failed for $parsedTitle", e)
                         null
                     }
-                    
-                    // Insert Movie
-                    val movieId = movieDao.insertMovie(
+                    val insertedId = movieDao.insertMovie(
                         com.potflix.data.local.entity.MovieEntity(
                             title = parsedTitle,
                             year = parsedYear,
-                            posterUrl = ftpPoster ?: tmdbMatch?.posterPath?.let { "https://image.tmdb.org/t/p/w342$it" },
+                            posterUrl = contents.find { it.isImage }?.url
+                                ?: tmdbMatch?.posterPath?.let { "https://image.tmdb.org/t/p/w342$it" },
                             category = categoryName,
                             region = null,
                             tmdbId = tmdbMatch?.id?.toLong(),
                             overview = tmdbMatch?.overview,
                             rating = tmdbMatch?.voteAverage,
-                            isImdbTop250 = categoryName == "IMDB Top 250"
+                            isImdbTop250 = false
                         )
                     )
-                    
-                    // Insert Videos
-                    if (movieId > 0) {
-                        if (allVideos.isNotEmpty()) {
-                            for (v in allVideos) {
-                                movieDao.insertVideo(
-                                    com.potflix.data.local.entity.VideoEntity(
-                                        movieId = movieId,
-                                        quality = v.quality ?: mf.quality ?: "720p",
-                                        url = v.url,
-                                        fileName = v.name
-                                    )
-                                )
-                            }
-                        } else {
+                    movieId = if (insertedId > 0) insertedId
+                        else movieDao.getMovieIdByTitleAndYear(parsedTitle, parsedYear)
+                }
+
+                if (movieId != null && movieId > 0) {
+                    val knownUrls = movieDao.getVideoUrlsForMovie(movieId).filterNotNull().toSet()
+                    for (video in allVideos) {
+                        if (video.url !in knownUrls) {
                             movieDao.insertVideo(
                                 com.potflix.data.local.entity.VideoEntity(
                                     movieId = movieId,
-                                    quality = mf.quality ?: "720p",
-                                    url = mf.url,
-                                    fileName = mf.name
+                                    quality = video.quality ?: mf.quality ?: "720p",
+                                    url = video.url,
+                                    fileName = video.name
                                 )
                             )
                         }
                     }
-                } catch (e: Exception) {
-                    Log.e("SyncWorker", "Failed to process movie $parsedTitle", e)
+                    Log.d("SyncWorker", "Added ${allVideos.size} source candidates for $parsedTitle ($parsedYear)")
                 }
+            } catch (e: Exception) {
+                Log.e("SyncWorker", "Failed to process movie ${mf.url}", e)
             }
         }
     }
@@ -440,29 +489,22 @@ class SyncWorker @AssistedInject constructor(
     }
 
     private suspend fun processSeriesFolder(seriesTitleRaw: String, folderUrl: String, categoryName: String) {
-        val title = seriesTitleRaw.substringBefore("(").trim().takeIf { it.isNotEmpty() } ?: seriesTitleRaw
-        
-        // Search if exists
-        val search = movieDao.searchMovies(title)
-        val exists = search.any { it.movie.category == categoryName && it.movie.title.equals(title, ignoreCase = true) }
-        
-        if (!exists) {
-            try {
-                Log.d("SyncWorker", "New TV Series discovered: $title")
-                
+        val title = seriesTitleRaw.substringBefore("(").trim().ifBlank { seriesTitleRaw }
+        if (title.isBlank()) return
+        try {
+            var movieId = movieDao.getMovieIdByTitleAndYear(title, "")
+            if (movieId == null) {
                 val tmdbMatch = try {
-                    val tmdbSearch = api.searchTv(title, null)
-                    tmdbSearch.results.firstOrNull()
+                    api.searchTv(title, null).results.firstOrNull()
                 } catch (e: Exception) {
-                    Log.w("SyncWorker", "Failed to fetch TMDB for $title: ${e.message}")
+                    Log.w("SyncWorker", "TV metadata lookup failed for $title", e)
                     null
                 }
-                
-                val movieId = movieDao.insertMovie(
+                val insertedId = movieDao.insertMovie(
                     com.potflix.data.local.entity.MovieEntity(
                         title = title,
-                        year = "", 
-                        posterUrl = tmdbMatch?.posterPath?.let { "https://image.tmdb.org/t/p/w342$it" }, 
+                        year = Regex("\\b(19|20)\\d{2}\\b").find(seriesTitleRaw)?.value ?: "",
+                        posterUrl = tmdbMatch?.posterPath?.let { "https://image.tmdb.org/t/p/w342$it" },
                         category = categoryName,
                         region = "English",
                         tmdbId = tmdbMatch?.id?.toLong(),
@@ -470,19 +512,23 @@ class SyncWorker @AssistedInject constructor(
                         rating = tmdbMatch?.voteAverage
                     )
                 )
-                if (movieId > 0) {
+                movieId = if (insertedId > 0) insertedId else movieDao.getMovieIdByTitleAndYear(title, "")
+            }
+            if (movieId != null && movieId > 0) {
+                val knownUrls = movieDao.getVideoUrlsForMovie(movieId).filterNotNull().toSet()
+                if (folderUrl !in knownUrls) {
                     movieDao.insertVideo(
                         com.potflix.data.local.entity.VideoEntity(
                             movieId = movieId,
                             quality = "Tv & Web Series",
                             url = folderUrl,
-                            fileName = title // Use the title as fallback file name
+                            fileName = title
                         )
                     )
                 }
-            } catch (e: Exception) {
-                Log.e("SyncWorker", "Failed to process series $title", e)
             }
+        } catch (e: Exception) {
+            Log.e("SyncWorker", "Failed to process series $title", e)
         }
     }
 }
