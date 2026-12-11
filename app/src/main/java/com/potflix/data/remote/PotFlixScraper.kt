@@ -101,6 +101,30 @@ object PotFlixScraper : DirectoryScraper {
         val movieMatch = movieRegex.find(name)
 
         if (movieMatch == null) {
+            // Common FTP naming: Title.2025.1080p.WEBRip or Title_2024_720p.
+            val dottedMovieRegex = Regex("^(.+?)[ ._-]+((?:19|20)\\d{2})(?:[ ._-]+(.*))?$")
+            val dottedMovieMatch = dottedMovieRegex.find(name)
+            if (dottedMovieMatch != null) {
+                val title = dottedMovieMatch.groupValues[1]
+                    .replace('.', ' ')
+                    .replace('_', ' ')
+                    .replace(Regex("\\s+"), " ")
+                    .trim()
+                val year = dottedMovieMatch.groupValues[2].toIntOrNull()
+                val meta = dottedMovieMatch.groupValues[3]
+                return ScrapedEntry(
+                    name = folderName,
+                    url = url,
+                    isDirectory = isDirectory,
+                    isVideo = isVideo,
+                    isImage = isImage,
+                    title = title,
+                    year = year,
+                    quality = extractQuality(meta),
+                    isDualAudio = Regex("dual\\s*audio", RegexOption.IGNORE_CASE).containsMatchIn(meta)
+                )
+            }
+
             // TV Series pattern: Title (TV Series YYYY-YYYY) Quality
             val tvRegex = Regex("^(.+?)\\s*\\((TV(?:\\s+Mini)?\\s+Series\\s+\\d{4}.*?)\\)\\s*(.*)")
             val tvMatch = tvRegex.find(name)
