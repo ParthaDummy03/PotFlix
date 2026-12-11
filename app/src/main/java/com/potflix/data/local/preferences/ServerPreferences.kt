@@ -20,12 +20,34 @@ class ServerPreferences @Inject constructor(
 
     fun getActiveServerConfig(): ServerConfig {
         val serverId = prefs.getString("active_server_id", ServerConfig.DHAKAFLIX.id) ?: ServerConfig.DHAKAFLIX.id
+        if (serverId == "bdix") {
+            val url = prefs.getString("bdix_server_url", null)
+            val name = prefs.getString("bdix_server_name", "BDIX Server") ?: "BDIX Server"
+            if (!url.isNullOrBlank()) {
+                return ServerConfig(
+                    id = "bdix",
+                    name = name,
+                    baseUrl = url,
+                    type = ServerType.BDIX,
+                    isBuiltIn = false
+                )
+            }
+        }
         return ServerConfig.BUILT_IN_SERVERS.find { it.id == serverId } ?: ServerConfig.DHAKAFLIX
     }
 
     fun setActiveServer(server: ServerConfig) {
         prefs.edit().putString("active_server_id", server.id).apply()
         _activeServer.value = server
+    }
+
+    fun setBdixServer(name: String, url: String) {
+        prefs.edit()
+            .putString("bdix_server_name", name)
+            .putString("bdix_server_url", url)
+            .putString("active_server_id", "bdix")
+            .apply()
+        _activeServer.value = getActiveServerConfig()
     }
 
     fun isOnboardingCompleted(): Boolean {
