@@ -51,7 +51,7 @@ class SyncWorker @AssistedInject constructor(
                 setProgress(workDataOf("progress_msg" to "Discovering server content...", "progress_pct" to 0f))
                 
                 // 1. If Initial Load, Try to load all JSON files from assets/database/{serverFolder}
-                if (isInitialLoad) {
+                if (isInitialLoad && serverPreferences.activeServer.value.type != com.potflix.data.local.preferences.ServerType.BDIX) {
                     try {
                         val server = serverPreferences.activeServer.value
                         val serverFolder = if (server.type == com.potflix.data.local.preferences.ServerType.ALIST) "nagordola" else "dhakaflix"
@@ -127,6 +127,29 @@ class SyncWorker @AssistedInject constructor(
                         currentPct += pctPerBase
                     }
                     syncTvSeries("TV Series", "${ftpBase}TV-WEB-Series/")
+                } else if (server.type == com.potflix.data.local.preferences.ServerType.BDIX) {
+                    val scraper = PotFlixScraper
+                    val rootEntries = scraper.scrapeDirectory(server.baseUrl)
+                    val folders = rootEntries.filter { it.isDirectory }
+                    if (folders.isEmpty()) {
+                        setProgress(workDataOf("progress_msg" to "No browsable folders found at this BDIX endpoint.", "progress_pct" to 100f))
+                    } else {
+                        val pctPerFolder = 90f / folders.size
+                        for ((index, folder) in folders.withIndex()) {
+                            val label = when {
+                                folder.name.contains("anime", true) -> "Anime"
+                                folder.name.contains("tv", true) || folder.name.contains("series", true) || folder.name.contains("web", true) -> "Web"
+                                else -> "Streaming"
+                            }
+                            val progress = 10f + index * pctPerFolder
+                            setProgress(workDataOf("progress_msg" to "Scanning $label: ${folder.name}", "progress_pct" to progress))
+                            if (label == "Web" || label == "Anime") {
+                                syncTvSeries(label, folder.url)
+                            } else {
+                                syncMovies(label, folder.url, listOf("2026", "2025", "2024", "2023", "2022"), progress, progress + pctPerFolder, isFullSync)
+                            }
+                        }
+                    }
                 }
             }
 
@@ -141,6 +164,7 @@ class SyncWorker @AssistedInject constructor(
 
     private fun getPreCrawledData(categoryName: String): List<PreCrawledMovie>? {
         val server = serverPreferences.activeServer.value
+        if (server.type == com.potflix.data.local.preferences.ServerType.BDIX) return null
         val serverFolder = if (server.type == com.potflix.data.local.preferences.ServerType.ALIST) "nagordola" else "dhakaflix"
         val fileName = "${categoryName.replace(" ", "_").replace("-", "_").lowercase()}.json"
         return try {
