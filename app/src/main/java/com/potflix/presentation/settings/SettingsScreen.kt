@@ -158,7 +158,7 @@ fun SettingsScreen(
             text = {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Text(
-                        "All listed BDIX endpoints are checked concurrently. Online status alone is not enough: only servers with a detected movie/series directory can be selected.",
+                        "BDIX endpoint health check. Catalog sync automatically combines all configured CTGfun and Plus movie/series sources; no single server is selected.",
                         style = MaterialTheme.typography.bodySmall,
                         color = Color.White.copy(alpha = 0.7f)
                     )
