@@ -367,10 +367,11 @@ class SyncWorker @AssistedInject constructor(
                 }
 
                 val contents = scraper.scrapeDirectory(mf.url)
-                val allVideos = (contents.filter { it.isVideo } +
-                    contents.filter { it.isDirectory }.take(12).flatMap { child ->
-                        collectMedia(child.url, 1)
-                    }).distinctBy { it.url }
+                val nestedVideos = mutableListOf<com.potflix.data.remote.ScrapedEntry>()
+                for (child in contents.filter { it.isDirectory }.take(12)) {
+                    nestedVideos.addAll(collectMedia(child.url, 1))
+                }
+                val allVideos = (contents.filter { it.isVideo } + nestedVideos).distinctBy { it.url }
                 if (allVideos.isEmpty()) continue
 
                 val existingBeforeLock = movieDao.getMovieIdByTitleAndYear(parsedTitle, parsedYear)
