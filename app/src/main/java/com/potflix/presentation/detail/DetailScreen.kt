@@ -262,8 +262,7 @@ fun DetailScreen(
                         }
 
                         if (isVideoUrl) {
-                            if (isVideoUrl) {
-                                Text("Available quality", fontWeight = FontWeight.SemiBold)
+                            Text("Available quality", fontWeight = FontWeight.SemiBold)
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -289,8 +288,7 @@ fun DetailScreen(
                                         )
                                     }
                                 }
-                                Spacer(modifier = Modifier.height(10.dp))
-                            }
+                            Spacer(modifier = Modifier.height(10.dp))
                             var playBtnFocused by remember { mutableStateOf(false) }
                             Button(
                                 onClick = {
