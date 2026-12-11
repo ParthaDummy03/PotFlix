@@ -106,17 +106,24 @@ class DetailViewModel @Inject constructor(
                         setOf("mkv", "mp4", "avi", "wmv", "mov", "flv", "webm", "ts", "m2ts", "vob", "m4v")
                 }.filter { it.startsWith("http://") || it.startsWith("https://") }.distinct()
 
-                val merged = linkedMapOf<Int, linkedMapOf<String, com.potflix.domain.model.Episode>>()
+                val merged = java.util.LinkedHashMap<Int, java.util.LinkedHashMap<String, com.potflix.domain.model.Episode>>()
                 for (sourceUrl in sourceUrls) {
-                    repository.getSeriesEpisodes(sourceUrl).onSuccess { sourceSeasons ->
-                        for (season in sourceSeasons) {
-                            val episodes = merged.getOrPut(season.number) { linkedMapOf() }
-                            for (episode in season.episodes) {
-                                val key = episode.number?.toString() ?: episode.title.lowercase()
-                                val existing = episodes[key]
-                                episodes[key] = if (existing == null) episode else existing.copy(
+                    val sourceSeasons = repository.getSeriesEpisodes(sourceUrl).getOrNull().orEmpty()
+                    for (season in sourceSeasons) {
+                        var episodes = merged[season.number]
+                        if (episodes == null) {
+                            episodes = java.util.LinkedHashMap<String, com.potflix.domain.model.Episode>()
+                            merged[season.number] = episodes
+                        }
+                        for (episode in season.episodes) {
+                            val key = episode.number?.toString() ?: episode.title.lowercase()
+                            val existing = episodes[key]
+                            if (existing == null) {
+                                episodes[key] = episode
+                            } else {
+                                episodes[key] = existing.copy(
                                     alternativeUrls = (existing.alternativeUrls + episode.url + episode.alternativeUrls)
-                                        .filter { it != existing.url }
+                                        .filter { alternateUrl -> alternateUrl != existing.url }
                                         .distinct()
                                 )
                             }
@@ -124,21 +131,29 @@ class DetailViewModel @Inject constructor(
                     }
                 }
 
-                val rawSeasons = merged.map { (number, episodes) ->
-                    com.potflix.domain.model.Season(
-                        name = "Season $number",
-                        number = number,
+                val rawSeasons = merged.entries.map { entry ->
+                    val seasonNumber = entry.key
+                    val episodes = entry.value
+                    Season(
+                        name = "Season $seasonNumber",
+                        number = seasonNumber,
                         episodes = episodes.values.toList()
                     )
-                }.sortedBy { it.number }
-                val rankedSeasons = rawSeasons.map { season ->
-                    season.copy(episodes = season.episodes.map { episode ->
+                }.sortedBy { season -> season.number }
+
+                val rankedSeasons = mutableListOf<Season>()
+                for (season in rawSeasons) {
+                    val rankedEpisodes = mutableListOf<com.potflix.domain.model.Episode>()
+                    for (episode in season.episodes) {
                         val orderedUrls = rankSourceUrls(listOf(episode.url) + episode.alternativeUrls)
-                        episode.copy(
-                            url = orderedUrls.firstOrNull() ?: episode.url,
-                            alternativeUrls = orderedUrls.drop(1)
+                        rankedEpisodes.add(
+                            episode.copy(
+                                url = orderedUrls.firstOrNull() ?: episode.url,
+                                alternativeUrls = orderedUrls.drop(1)
+                            )
                         )
-                    })
+                    }
+                    rankedSeasons.add(season.copy(episodes = rankedEpisodes))
                 }
                 _seasons.value = rankedSeasons
 
