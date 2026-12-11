@@ -48,6 +48,10 @@ fun DetailScreen(
     val selectedSeason = seasons.getOrNull(selectedSeasonIndex)
     
     val context = androidx.compose.ui.platform.LocalContext.current
+    val videoSources = movie?.videos.orEmpty().distinctBy { it.quality to it.url }
+    var selectedVideoUrl by remember(movie?.url, videoSources) {
+        mutableStateOf(movie?.url ?: "")
+    }
     val playVideo = { streamUrl: String, title: String ->
         val pos = movie?.playbackPosition ?: 0L
         val movieUrl = movie?.url ?: streamUrl
@@ -250,12 +254,37 @@ fun DetailScreen(
                         }
 
                         if (isVideoUrl) {
+                            if (videoSources.size > 1) {
+                                Text("Available quality", fontWeight = FontWeight.SemiBold)
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    videoSources.sortedByDescending { quality ->
+                                        when (quality.quality.lowercase()) {
+                                            "4k" -> 4
+                                            "1080p" -> 3
+                                            "720p" -> 2
+                                            "480p" -> 1
+                                            else -> 0
+                                        }
+                                    }.forEach { source ->
+                                        FilterChip(
+                                            selected = selectedVideoUrl == source.url,
+                                            onClick = { selectedVideoUrl = source.url },
+                                            label = { Text(source.quality.uppercase()) }
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(10.dp))
+                            }
                             var playBtnFocused by remember { mutableStateOf(false) }
                             Button(
                                 onClick = {
                                     movie?.let {
                                         viewModel.onPlayStarted()
-                                        playVideo(it.url, it.title)
+                                        playVideo(selectedVideoUrl.ifBlank { it.url }, it.title)
                                     }
                                 },
                                 modifier = Modifier
@@ -279,14 +308,14 @@ fun DetailScreen(
                             
                             Spacer(modifier = Modifier.height(12.dp))
                             
-                            val download = downloads.find { it.streamUrl == movie?.url }
+                            val download = downloads.find { it.streamUrl == selectedVideoUrl }
                             
                             var downloadBtnFocused by remember { mutableStateOf(false) }
                             Button(
                                 onClick = {
                                     if (download == null || download.status == com.potflix.service.DownloadService.STATUS_FAILED) {
                                         movie?.let {
-                                            viewModel.startDownload(it.title, it.url, it.poster)
+                                            viewModel.startDownload(it.title, selectedVideoUrl.ifBlank { it.url }, it.poster)
                                         }
                                     } else if (download.status == com.potflix.service.DownloadService.STATUS_SUCCESSFUL) {
                                         val streamUrl = download.localUri
