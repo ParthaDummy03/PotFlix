@@ -49,6 +49,8 @@ class OnboardingViewModel @Inject constructor(
     private val _onboardingComplete = MutableStateFlow(false)
     val onboardingComplete = _onboardingComplete.asStateFlow()
 
+    private var waitingForInitialSync = false
+
     init {
         observeWorkManager()
         scanBdixServers()
@@ -81,6 +83,7 @@ class OnboardingViewModel @Inject constructor(
 
     fun continueWithSelectedServer() {
         val endpoint = _selectedServer.value ?: return
+        waitingForInitialSync = true
         serverPreferences.setBdixServer(endpoint.name, endpoint.url)
         serverPreferences.setInitialBdixScanCompleted(true)
         val request = OneTimeWorkRequestBuilder<SyncWorker>()
@@ -94,6 +97,7 @@ class OnboardingViewModel @Inject constructor(
         WorkManager.getInstance(application)
             .getWorkInfosForUniqueWorkLiveData("ManualSync")
             .observeForever { workInfos ->
+                if (!waitingForInitialSync) return@observeForever
                 val info = workInfos?.firstOrNull() ?: return@observeForever
                 _isSyncing.value = info.state == androidx.work.WorkInfo.State.RUNNING ||
                     info.state == androidx.work.WorkInfo.State.ENQUEUED
