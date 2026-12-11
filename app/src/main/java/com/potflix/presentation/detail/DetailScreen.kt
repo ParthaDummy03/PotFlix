@@ -290,8 +290,8 @@ fun DetailScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 FilterChip(
-                                    selected = selectedVideoUrl == movie?.url,
-                                    onClick = { selectedVideoUrl = movie?.url.orEmpty() },
+                                    selected = selectedVideoUrl == autoVideoUrl,
+                                    onClick = { selectedVideoUrl = autoVideoUrl },
                                     label = { Text("AUTO") }
                                 )
                                 videoSources.sortedByDescending { source ->
