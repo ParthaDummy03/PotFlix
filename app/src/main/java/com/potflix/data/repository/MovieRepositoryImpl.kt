@@ -136,10 +136,12 @@ class MovieRepositoryImpl @Inject constructor(
         // For TV Shows, we still need to scrape the FTP because TV shows are not fully modeled in movies.db yet
         return try {
             val activeServer = serverPreferences.activeServer.value
-            val scraper = if (activeServer.type == com.potflix.data.local.preferences.ServerType.ALIST) aListScraper else PotFlixScraper
-            
-            // Map the url to CDN url if it's ALIST
-            val mappedUrl = if (activeServer.type == com.potflix.data.local.preferences.ServerType.ALIST) {
+            val isActiveAlistUrl = activeServer.type == com.potflix.data.local.preferences.ServerType.ALIST &&
+                url.startsWith(activeServer.baseUrl, ignoreCase = true)
+            val scraper = if (isActiveAlistUrl) aListScraper else PotFlixScraper
+
+            // Only apply AList path mapping to URLs hosted by the selected AList server.
+            val mappedUrl = if (isActiveAlistUrl) {
                 com.potflix.util.ServerUrlMapper.mapUrl(url, activeServer)
             } else url
 
@@ -292,11 +294,9 @@ class MovieRepositoryImpl @Inject constructor(
 
         return try {
             val activeServer = serverPreferences.activeServer.value
-            val scraper = if (activeServer.type == com.potflix.data.local.preferences.ServerType.ALIST) {
-                aListScraper
-            } else {
-                PotFlixScraper
-            }
+            val isActiveAlistUrl = activeServer.type == com.potflix.data.local.preferences.ServerType.ALIST &&
+                folderUrl.startsWith(activeServer.baseUrl, ignoreCase = true)
+            val scraper = if (isActiveAlistUrl) aListScraper else PotFlixScraper
 
             suspend fun findVideos(url: String, depth: Int): List<com.potflix.data.remote.ScrapedEntry> {
                 val entries = scraper.scrapeDirectory(url)
