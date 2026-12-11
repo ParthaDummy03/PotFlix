@@ -150,6 +150,7 @@ class SyncWorker @AssistedInject constructor(
             for (year in yearFolder) {
                 val yearEntries = scraper.scrapeDirectory(year.url)
                 processMovieFolders(yearEntries.filter { it.isDirectory }, category, year.name.filter(Char::isDigit), scraper)
+                processMovieFiles(yearEntries.filter { it.isVideo }, category)
             }
             return
         }
@@ -163,6 +164,7 @@ class SyncWorker @AssistedInject constructor(
         if (movieFolders.isNotEmpty()) {
             processMovieFolders(movieFolders, category, "", scraper)
         }
+        processMovieFiles(entries.filter { it.isVideo }, category)
 
         val ignoredNames = setOf("apps", "games", "software", "tutorials", "streamx", "plex", "live")
         val structuralFolders = entries.filter { entry ->
@@ -308,6 +310,59 @@ class SyncWorker @AssistedInject constructor(
             
             Log.d("SyncWorker", "Found ${moviesToSync.size} movies for $categoryName")
             processMovieFolders(moviesToSync, categoryName, "", scraper)
+        }
+    }
+
+    private suspend fun processMovieFiles(
+        files: List<com.potflix.data.remote.ScrapedEntry>,
+        categoryName: String
+    ) {
+        for (file in files) {
+            val parsed = PotFlixScraper.parseMovieName(file.name, file.url, false)
+            val title = parsed.title?.takeIf { it.isNotBlank() } ?: file.name.substringBeforeLast(".").trim()
+            val year = parsed.year?.toString()
+                ?: Regex("\\b(19|20)\\d{2}\\b").find(file.name)?.value
+                ?: ""
+            if (title.isBlank()) continue
+            try {
+                val existingBeforeLock = movieDao.getMovieIdByTitleAndYear(title, year)
+                val tmdbMatch = if (existingBeforeLock == null) {
+                    try { api.searchMovie(title, year).results.firstOrNull() }
+                    catch (e: Exception) { null }
+                } else null
+                catalogMutex.withLock {
+                    var movieId = movieDao.getMovieIdByTitleAndYear(title, year)
+                    if (movieId == null) {
+                        val insertedId = movieDao.insertMovie(
+                            com.potflix.data.local.entity.MovieEntity(
+                                title = title,
+                                year = year,
+                                posterUrl = tmdbMatch?.posterPath?.let { "https://image.tmdb.org/t/p/w342$it" },
+                                category = categoryName,
+                                region = null,
+                                tmdbId = tmdbMatch?.id?.toLong(),
+                                overview = tmdbMatch?.overview,
+                                rating = tmdbMatch?.voteAverage
+                            )
+                        )
+                        movieId = if (insertedId > 0) insertedId else movieDao.getMovieIdByTitleAndYear(title, year)
+                    }
+                    if (movieId != null && movieId > 0 &&
+                        file.url !in movieDao.getVideoUrlsForMovie(movieId).filterNotNull()
+                    ) {
+                        movieDao.insertVideo(
+                            com.potflix.data.local.entity.VideoEntity(
+                                movieId = movieId,
+                                quality = parsed.quality ?: "720p",
+                                url = file.url,
+                                fileName = file.name
+                            )
+                        )
+                    }
+                }
+            } catch (e: Exception) {
+                Log.w("SyncWorker", "Failed to index direct media file ${file.url}", e)
+            }
         }
     }
 
