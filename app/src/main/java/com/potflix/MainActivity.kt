@@ -25,9 +25,6 @@ class MainActivity : ComponentActivity() {
     lateinit var serverPreferences: com.potflix.data.local.preferences.ServerPreferences
     
     @Inject
-    lateinit var firebaseSyncManager: com.potflix.data.remote.FirebaseSyncManager
-
-    @Inject
     lateinit var bdixServerManager: com.potflix.data.remote.BdixServerManager
     
     override fun onCreate(savedInstanceState: Bundle?) {
