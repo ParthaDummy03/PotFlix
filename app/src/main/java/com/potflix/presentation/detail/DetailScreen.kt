@@ -371,7 +371,7 @@ fun DetailScreen(
                     movie?.director?.takeIf { it.isNotBlank() }?.let { director ->
                         Spacer(modifier = Modifier.height(14.dp))
                         Text(
-                            text = "Directed by  $director",
+                            text = if (movie?.type == "tv") "Created by  $director" else "Directed by  $director",
                             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.82f),
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.SemiBold
