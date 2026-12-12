@@ -127,7 +127,7 @@ private fun MainActivity.scheduleCatalogSync() {
     val prefs = getSharedPreferences("potflix_prefs", android.content.Context.MODE_PRIVATE)
     val lastSync = prefs.getLong("last_sync_time", 0L)
     val catalogCrawlVersion = prefs.getInt("catalog_crawl_version", 0)
-    val syncIsDue = catalogCrawlVersion < 2 ||
+    val syncIsDue = catalogCrawlVersion < 3 ||
         lastSync == 0L ||
         System.currentTimeMillis() - lastSync >= TimeUnit.HOURS.toMillis(24)
     if (syncIsDue) {
