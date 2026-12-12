@@ -183,6 +183,8 @@ class MovieRepositoryImpl @Inject constructor(
                 certification = certification ?: movie.certification,
                 rating = details.vote_average?.takeIf { it > 0.0 } ?: movie.rating
             ))
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
         } catch (e: Exception) {
             android.util.Log.e("MovieRepositoryImpl", "Failed to fetch TMDB details for ${movie.title}", e)
             Result.success(movie)
