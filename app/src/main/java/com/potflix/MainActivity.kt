@@ -99,7 +99,7 @@ private fun MainActivity.scheduleCatalogSync() {
 
     val periodic = PeriodicWorkRequestBuilder<com.potflix.worker.SyncWorker>(24, TimeUnit.HOURS)
         .setConstraints(network)
-        .addTag("PousheCatalogSync")
+        .addTag("PoushePeriodicCatalogSync")
         .build()
     workManager.enqueueUniquePeriodicWork(
         "PoushePeriodicSync",
