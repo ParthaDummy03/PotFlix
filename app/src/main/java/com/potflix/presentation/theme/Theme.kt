@@ -29,10 +29,10 @@ private val DarkColorScheme = darkColorScheme(
 )
 
 @Composable
-fun PotFlixTheme(
+fun PousheTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     // Dynamic color is available on Android 12+
-    dynamicColor: Boolean = false, // Keep it false to maintain branding
+    dynamicColor: Boolean = false, // Keep it false to maintain Poushe branding
     content: @Composable () -> Unit
 ) {
     val colorScheme = when {
@@ -41,7 +41,7 @@ fun PotFlixTheme(
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
         darkTheme -> DarkColorScheme
-        else -> DarkColorScheme // PotFlix is always dark
+        else -> DarkColorScheme // Poushe keeps a consistent cinematic dark palette
     }
     val view = LocalView.current
     if (!view.isInEditMode) {
