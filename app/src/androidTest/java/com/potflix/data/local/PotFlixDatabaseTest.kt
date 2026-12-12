@@ -91,7 +91,7 @@ class PotFlixDatabaseTest {
             (0 until 8).map { index ->
                 async(Dispatchers.IO) {
                     database.movieDao.getOrInsertMovie(
-                        movie.copy(title = "Duplicate Guard Test", year = "", category = if (index % 2 == 0) "Hindi Movies" else "Movies")
+                        movie.copy(title = "Duplicate Guard Test", year = if (index == 0) null else "", category = if (index % 2 == 0) "Hindi Movies" else "Movies")
                     )
                 }
             }.awaitAll()
