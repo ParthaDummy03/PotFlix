@@ -332,8 +332,6 @@ class SyncWorker @AssistedInject constructor(
                 .matches(name)
     }
 
-    private val tvDirectorySemaphore = Semaphore(12)
-
     private suspend fun crawlTvSource(
         url: String,
         category: String,
