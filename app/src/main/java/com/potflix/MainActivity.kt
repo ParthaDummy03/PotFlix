@@ -119,16 +119,15 @@ private fun MainActivity.scheduleCatalogSync() {
     )
 
     val prefs = getSharedPreferences("potflix_prefs", android.content.Context.MODE_PRIVATE)
-    if (prefs.getLong("last_sync_time", 0L) == 0L &&
-        !prefs.getBoolean("initial_sync_enqueued", false)
-    ) {
+    val lastSync = prefs.getLong("last_sync_time", 0L)
+    val syncIsDue = lastSync == 0L || System.currentTimeMillis() - lastSync >= TimeUnit.HOURS.toMillis(24)
+    if (syncIsDue) {
         val initial = OneTimeWorkRequestBuilder<com.potflix.worker.SyncWorker>()
             .setConstraints(network)
             .setInputData(workDataOf("isFullSync" to true, "isInitialLoad" to true))
             .addTag("PousheCatalogSync")
             .build()
         workManager.enqueueUniqueWork("ManualSync", ExistingWorkPolicy.KEEP, initial)
-        prefs.edit().putBoolean("initial_sync_enqueued", true).apply()
     }
 }
 
