@@ -152,6 +152,17 @@ fun VlcVideoPlayer(
         currentTitle = newTitle
     }
     
+    var isPlaybackLocked by remember { mutableStateOf(false) }
+    var playbackRate by remember { mutableStateOf(1.0f) }
+    var showSpeedMenu by remember { mutableStateOf(false) }
+    var showSubtitleSettings by remember { mutableStateOf(false) }
+    var showCustomSpeedDialog by remember { mutableStateOf(false) }
+    var customSpeedText by remember { mutableStateOf("1.35") }
+    var subtitleSize by remember { mutableStateOf("M") }
+    var subtitleBackground by remember { mutableStateOf("Shaded") }
+    var subtitlePosition by remember { mutableStateOf("Default") }
+    var subtitleDelayMs by remember { mutableStateOf(0L) }
+
     // Fetch Subtitles
     LaunchedEffect(currentStreamUrl) {
         withContext(Dispatchers.IO) {
@@ -214,16 +225,6 @@ fun VlcVideoPlayer(
     var currentTime by remember { mutableStateOf(0L) }
     var totalDuration by remember { mutableStateOf(0L) }
     var isControlsVisible by remember { mutableStateOf(true) }
-    var isPlaybackLocked by remember { mutableStateOf(false) }
-    var playbackRate by remember { mutableStateOf(1.0f) }
-    var showSpeedMenu by remember { mutableStateOf(false) }
-    var showSubtitleSettings by remember { mutableStateOf(false) }
-    var showCustomSpeedDialog by remember { mutableStateOf(false) }
-    var customSpeedText by remember { mutableStateOf("1.35") }
-    var subtitleSize by remember { mutableStateOf("M") }
-    var subtitleBackground by remember { mutableStateOf("Shaded") }
-    var subtitlePosition by remember { mutableStateOf("Default") }
-    var subtitleDelayMs by remember { mutableStateOf(0L) }
     
     val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
     
