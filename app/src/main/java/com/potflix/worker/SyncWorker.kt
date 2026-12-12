@@ -25,6 +25,7 @@ import androidx.work.workDataOf
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import com.potflix.data.local.entity.PreCrawledMovie
+import com.potflix.util.DirectoryUrlNormalizer
 
 
 @HiltWorker
@@ -40,7 +41,6 @@ class SyncWorker @AssistedInject constructor(
     private val catalogMutex = Mutex()
     private val visitedMovieDirectories = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val visitedTvDirectories = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
-    private val visitedMixedDirectories = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val sourceDirectoryCounts = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.atomic.AtomicInteger>()
     private val directorySemaphore = Semaphore(8)
     private val maxDirectoriesPerSource = 900
@@ -102,7 +102,6 @@ class SyncWorker @AssistedInject constructor(
         )
         visitedMovieDirectories.clear()
         visitedTvDirectories.clear()
-        visitedMixedDirectories.clear()
         sourceDirectoryCounts.clear()
 
         val movieRoots = listOf(
@@ -215,7 +214,7 @@ class SyncWorker @AssistedInject constructor(
     ) {
         val maxDepth = if (deepTraversal) 10 else 7
         val directoryLimit = if (deepTraversal) 2500 else maxDirectoriesPerSource
-        val normalizedUrl = url.trimEnd('/') + "/"
+        val normalizedUrl = DirectoryUrlNormalizer.key(url)
         if (depth > maxDepth || !visitedMovieDirectories.add(normalizedUrl)) return
         val count = sourceDirectoryCounts.computeIfAbsent(sourceKey) { java.util.concurrent.atomic.AtomicInteger() }.incrementAndGet()
         if (count > directoryLimit) return
@@ -336,7 +335,7 @@ class SyncWorker @AssistedInject constructor(
         scraper: com.potflix.data.remote.DirectoryScraper,
         folderName: String = url.trimEnd('/').substringAfterLast('/').ifBlank { category }
     ) {
-        if (depth > 8 || !visitedTvDirectories.add("$category|$url")) return
+        if (depth > 8 || !visitedTvDirectories.add("$category|${DirectoryUrlNormalizer.key(url)}")) return
         val count = sourceDirectoryCounts.computeIfAbsent(category) { java.util.concurrent.atomic.AtomicInteger() }.incrementAndGet()
         if (count > maxDirectoriesPerSource) return
 
@@ -373,91 +372,6 @@ class SyncWorker @AssistedInject constructor(
                         depth = depth + 1,
                         scraper = scraper,
                         folderName = child.name
-                    )
-                }
-            }.awaitAll()
-        }
-    }
-
-    private suspend fun crawlMixedSource(
-        url: String,
-        movieCategory: String,
-        tvCategory: String,
-        depth: Int,
-        scraper: com.potflix.data.remote.DirectoryScraper,
-        folderName: String = url.trimEnd('/').substringAfterLast('/').ifBlank { movieCategory },
-        inheritedMode: String? = null
-    ) {
-        if (depth > 8 || !visitedMixedDirectories.add(url)) return
-        val count = sourceDirectoryCounts.computeIfAbsent(movieCategory) { java.util.concurrent.atomic.AtomicInteger() }.incrementAndGet()
-        if (count > maxDirectoriesPerSource) return
-        val entries = directorySemaphore.withPermit { scraper.scrapeDirectory(url) }
-        if (entries.isEmpty()) return
-
-        val directories = entries.filter { it.isDirectory }
-        val hasSeasonFolders = directories.any {
-            Regex("(?i)^(season|s)\\s*\\d+").containsMatchIn(it.name)
-        }
-        val videoFiles = entries.filter { it.isVideo }
-        val hasEpisodeFiles = videoFiles.any {
-            Regex("(?i)S\\d{1,2}E\\d{1,2}|\\bE\\d{1,3}\\b|Episode\\s*\\d+").containsMatchIn(it.name)
-        }
-        val explicitTv = Regex("(?i)(tv\\s*series|web\\s*series|\\bseries\\b|season|\\bnatok\\b|\\bserial\\b|\\bdrama\\b)")
-            .containsMatchIn(folderName)
-        val explicitMovie = Regex("(?i)\\b(movie|movies|film|films|cinema)\\b").containsMatchIn(folderName)
-        val hasYear = Regex("\\b(19|20)\\d{2}\\b").containsMatchIn(folderName)
-        val mode = when {
-            explicitTv -> "tv"
-            explicitMovie || (hasYear && inheritedMode != "tv") -> "movie"
-            else -> inheritedMode
-        }
-
-        if (depth > 0 && (hasSeasonFolders || hasEpisodeFiles || (videoFiles.isNotEmpty() && mode == "tv"))) {
-            processSeriesFolder(folderName, url, tvCategory)
-            return
-        }
-
-        if (depth > 0 && videoFiles.isNotEmpty() && mode == "movie") {
-            val isYearFolder = folderName.matches(Regex("^\\(?((19|20)\\d{2})\\)?$"))
-            if (isYearFolder) {
-                processMovieFiles(videoFiles, movieCategory)
-            } else {
-                val parsed = PotFlixScraper.parseMovieName(folderName, url, true)
-                processMovieFolders(
-                    listOf(parsed),
-                    movieCategory,
-                    parsed.year?.toString().orEmpty(),
-                    scraper
-                )
-            }
-            return
-        }
-
-        if (videoFiles.isNotEmpty() && mode == null) {
-            if (hasEpisodeFiles) processSeriesFolder(folderName, url, tvCategory)
-            else processMovieFiles(videoFiles, movieCategory)
-        }
-
-        if (depth == 8) return
-        coroutineScope {
-            directories.take(200).map { child ->
-                async(Dispatchers.IO) {
-                    val childName = child.name
-                    val childMode = when {
-                        Regex("(?i)(tv\\s*series|web\\s*series|\\bseries\\b|season|\\bnatok\\b|\\bserial\\b|\\bdrama\\b)")
-                            .containsMatchIn(childName) -> "tv"
-                        Regex("(?i)\\b(movie|movies|film|films|cinema)\\b").containsMatchIn(childName) -> "movie"
-                        Regex("\\b(19|20)\\d{2}\\b").containsMatchIn(childName) && mode != "tv" -> "movie"
-                        else -> mode
-                    }
-                    crawlMixedSource(
-                        child.url,
-                        movieCategory,
-                        tvCategory,
-                        depth + 1,
-                        scraper,
-                        childName,
-                        childMode
                     )
                 }
             }.awaitAll()
@@ -650,7 +564,13 @@ class SyncWorker @AssistedInject constructor(
             if (parsedTitle.isBlank() || parsedTitle.matches(Regex("(19|20)\\d{2}"))) continue
 
             try {
+                val visitedMediaDirectories = HashSet<String>()
+                visitedMediaDirectories.add(DirectoryUrlNormalizer.key(mf.url))
+
                 suspend fun collectMedia(folderUrl: String, depth: Int): List<com.potflix.data.remote.ScrapedEntry> {
+                    if (depth > 6 || !visitedMediaDirectories.add(DirectoryUrlNormalizer.key(folderUrl))) {
+                        return emptyList()
+                    }
                     val entries = scraper.scrapeDirectory(folderUrl)
                     val videos = entries.filter { it.isVideo }
                     if (depth >= 6) return videos
