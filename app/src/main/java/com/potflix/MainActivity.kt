@@ -120,7 +120,10 @@ private fun MainActivity.scheduleCatalogSync() {
 
     val prefs = getSharedPreferences("potflix_prefs", android.content.Context.MODE_PRIVATE)
     val lastSync = prefs.getLong("last_sync_time", 0L)
-    val syncIsDue = lastSync == 0L || System.currentTimeMillis() - lastSync >= TimeUnit.HOURS.toMillis(24)
+    val catalogCrawlVersion = prefs.getInt("catalog_crawl_version", 0)
+    val syncIsDue = catalogCrawlVersion < 2 ||
+        lastSync == 0L ||
+        System.currentTimeMillis() - lastSync >= TimeUnit.HOURS.toMillis(24)
     if (syncIsDue) {
         val initial = OneTimeWorkRequestBuilder<com.potflix.worker.SyncWorker>()
             .setConstraints(network)
