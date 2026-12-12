@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Poushe.Splash" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">#05050A</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/poushe_icon</item>
+        <item name="windowSplashScreenAnimationDuration">500</item>
+        <item name="postSplashScreenTheme">@style/Theme.Poushe</item>
+    </style>
+</resources>
