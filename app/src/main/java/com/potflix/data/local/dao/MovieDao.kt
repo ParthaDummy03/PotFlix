@@ -8,6 +8,7 @@ import androidx.room.Transaction
 import com.potflix.data.local.entity.MovieEntity
 import com.potflix.data.local.entity.MovieWithDetails
 import com.potflix.data.local.entity.GenreEntity
+import com.potflix.util.DirectoryUrlNormalizer
 
 @Dao
 interface MovieDao {
@@ -108,11 +109,12 @@ interface MovieDao {
     @Transaction
     suspend fun insertVideosIfAbsent(movieId: Long, videos: List<com.potflix.data.local.entity.VideoEntity>): Int {
         if (videos.isEmpty()) return 0
-        val knownUrls = getVideoUrlsForMovie(movieId).filterNotNull().toMutableSet()
+        val knownUrls = getVideoUrlsForMovie(movieId).filterNotNull()
+            .map(DirectoryUrlNormalizer::key).toMutableSet()
         var insertedCount = 0
         for (video in videos) {
             val url = video.url
-            if (!url.isNullOrBlank() && knownUrls.add(url)) {
+            if (!url.isNullOrBlank() && knownUrls.add(DirectoryUrlNormalizer.key(url))) {
                 insertVideo(video)
                 insertedCount++
             }
