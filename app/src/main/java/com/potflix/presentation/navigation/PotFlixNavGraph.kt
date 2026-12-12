@@ -63,10 +63,7 @@ fun PotFlixNavGraph(
         composable(route = Screen.Watchlist.route) {
             com.potflix.presentation.watchlist.WatchlistScreen(navController = navController)
         }
-        
-        composable(route = Screen.Login.route) {
-            com.potflix.presentation.login.LoginScreen(navController = navController)
-        }
+
         
         composable(
             route = Screen.CategoryDetail.route,
