@@ -158,7 +158,7 @@ fun MoviesScreen(
                         modifier = Modifier.height(40.dp)
                     )
                     Text(
-                        text = "Movies & Series",
+                        text = "Movies",
                         style = MaterialTheme.typography.titleLarge.copy(
                             fontWeight = FontWeight.Bold,
                             fontSize = 22.sp
