@@ -502,13 +502,28 @@ class SyncWorker @AssistedInject constructor(
         files: List<com.potflix.data.remote.ScrapedEntry>,
         categoryName: String
     ) {
-        for (file in files) {
-            val parsed = PotFlixScraper.parseMovieName(file.name, file.url, false)
-            val title = parsed.title?.takeIf { it.isNotBlank() } ?: file.name.substringBeforeLast(".").trim()
-            val year = parsed.year?.toString()
-                ?: Regex("\\b(19|20)\\d{2}\\b").find(file.name)?.value
-                ?: ""
-            if (title.isBlank()) continue
+        data class ParsedFile(
+            val entry: com.potflix.data.remote.ScrapedEntry,
+            val parsed: com.potflix.data.remote.ScrapedEntry,
+            val title: String,
+            val year: String
+        )
+
+        val groupedFiles = files.distinctBy { DirectoryUrlNormalizer.key(it.url) }
+            .mapNotNull { file ->
+                val parsed = PotFlixScraper.parseMovieName(file.name, file.url, false)
+                val title = parsed.title?.takeIf { it.isNotBlank() }
+                    ?: file.name.substringBeforeLast(".").trim()
+                val year = parsed.year?.toString()
+                    ?: Regex("\\b(19|20)\\d{2}\\b").find(file.name)?.value
+                    ?: ""
+                if (title.isBlank()) null else ParsedFile(file, parsed, title, year)
+            }
+            .groupBy { it.title to it.year }
+
+        for ((identity, movieFiles) in groupedFiles) {
+            val title = identity.first
+            val year = identity.second
             try {
                 val existing = movieDao.getMovieIdByTitleAndYear(title, year)
                 val tmdbMatch = if (existing == null) {
@@ -517,7 +532,7 @@ class SyncWorker @AssistedInject constructor(
                 } else null
 
                 catalogMutex.withLock {
-                    val movieId = movieDao.getOrInsertMovie(
+                    val movieId = existing ?: movieDao.getOrInsertMovie(
                         com.potflix.data.local.entity.MovieEntity(
                             title = title,
                             year = year,
@@ -532,19 +547,19 @@ class SyncWorker @AssistedInject constructor(
                     if (movieId > 0) {
                         movieDao.insertVideosIfAbsent(
                             movieId,
-                            listOf(
+                            movieFiles.map { candidate ->
                                 com.potflix.data.local.entity.VideoEntity(
                                     movieId = movieId,
-                                    quality = parsed.quality ?: "720p",
-                                    url = file.url,
-                                    fileName = file.name
+                                    quality = candidate.parsed.quality ?: "720p",
+                                    url = candidate.entry.url,
+                                    fileName = candidate.entry.name
                                 )
-                            )
+                            }
                         )
                     }
                 }
             } catch (e: Exception) {
-                Log.w("SyncWorker", "Failed to index direct media file " + file.url, e)
+                Log.w("SyncWorker", "Failed to index direct media files for " + title, e)
             }
         }
     }
