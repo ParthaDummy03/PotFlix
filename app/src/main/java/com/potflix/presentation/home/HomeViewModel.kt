@@ -41,8 +41,8 @@ class HomeViewModel @Inject constructor(
     private var oneTimeSyncActive = false
     private var periodicSyncActive = false
     private fun updateSyncLoading() {
+        // Background sync status is independent from screen content loading.
         isSyncing.value = oneTimeSyncActive || periodicSyncActive
-        if (isSyncing.value) _isLoading.value = true
     }
     val syncProgress = MutableStateFlow("Syncing Database...")
 
@@ -177,8 +177,8 @@ class HomeViewModel @Inject constructor(
                 _categoryMovies.value = dynamicCategoryMovies
             }
 
-            // Keep the loading skeleton visible until the active catalog sync has finished.
-            _isLoading.value = isSyncing.value
+            // Finish screen loading as soon as the local catalog query completes.
+            _isLoading.value = false
         }
     }
 }
