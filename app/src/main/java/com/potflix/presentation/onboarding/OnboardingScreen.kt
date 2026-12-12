@@ -48,7 +48,7 @@ fun OnboardingScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(title = { Text("PotFlix BDIX Setup", fontWeight = FontWeight.Bold) })
+            TopAppBar(title = { Text("Poushe BDIX Setup", fontWeight = FontWeight.Bold) })
         }
     ) { padding ->
         Column(
