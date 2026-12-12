@@ -17,7 +17,7 @@ if (localPropertiesFile.exists()) {
 val tmdbApiKey = localProperties.getProperty("TMDB_API_KEY") ?: System.getenv("TMDB_API_KEY") ?: ""
 
 base {
-    archivesName.set("potflix")
+    archivesName.set("poushe")
 }
 
 android {
@@ -85,6 +85,7 @@ android {
 
 dependencies {
     implementation(libs.androidx.core.ktx)
+    implementation("androidx.core:core-splashscreen:1.0.1")
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.activity.compose)
