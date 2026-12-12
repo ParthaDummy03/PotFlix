@@ -149,7 +149,11 @@ class SyncWorker @AssistedInject constructor(
                                 }
                                 true
                             } ?: false
-                            if (!finished) Log.w("SyncWorker", "Source timed out after 90s: ${root.label}")
+                            if (!finished) {
+                                Log.w("SyncWorker", "Source timed out after 90s: ${root.label}")
+                            } else {
+                                Unit
+                            }
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
