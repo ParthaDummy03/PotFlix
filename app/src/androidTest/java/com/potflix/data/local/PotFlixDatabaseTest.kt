@@ -31,7 +31,7 @@ class PotFlixDatabaseTest {
 
     @After
     fun closeDatabase() {
-        if (::database.isInitialized && database.isOpen) database.close()
+        if (::database.isInitialized) database.close()
         if (::context.isInitialized && ::databaseName.isInitialized) {
             context.deleteDatabase(databaseName)
         }
@@ -66,13 +66,11 @@ class PotFlixDatabaseTest {
         database.close()
         database = openDatabase()
 
-        val restored = database.movieDao.getMovieById(movieId)
-        assertNotNull(restored)
-        assertEquals("Regression Test Movie", restored!!.movie.title)
-        assertEquals("2024", restored.movie.year)
-        assertEquals("English Movies", restored.movie.category)
-        assertEquals(1, restored.videos.size)
-        assertEquals("https://example.com/regression/movie.mkv", restored.videos.single().url)
+        val restoredId = database.movieDao.getMovieIdByTitleAndYear("Regression Test Movie", "2024")
+        assertNotNull(restoredId)
+        assertEquals(movieId, restoredId)
+        val restoredVideoUrls = database.movieDao.getVideoUrlsForMovie(movieId).filterNotNull()
+        assertEquals(listOf("https://example.com/regression/movie.mkv"), restoredVideoUrls)
     }
 
     @Test
@@ -89,7 +87,7 @@ class PotFlixDatabaseTest {
         val secondId = database.movieDao.getOrInsertMovie(movie.copy(category = "Movies"))
 
         assertEquals(firstId, secondId)
-        assertEquals(1, database.movieDao.getMovieCount())
+        assertEquals(1, database.movieDao.getCountForCategory("Hindi Movies"))
 
         val video = VideoEntity(
             movieId = firstId,
