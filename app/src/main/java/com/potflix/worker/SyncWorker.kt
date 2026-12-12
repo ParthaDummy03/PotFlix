@@ -43,7 +43,7 @@ class SyncWorker @AssistedInject constructor(
     private val visitedMixedDirectories = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val sourceDirectoryCounts = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.atomic.AtomicInteger>()
     private val directorySemaphore = Semaphore(8)
-    private val maxDirectoriesPerSource = 300
+    private val maxDirectoriesPerSource = 900
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         try {
@@ -146,7 +146,7 @@ class SyncWorker @AssistedInject constructor(
                             "progress_pct" to (current * 100f / total)
                         ))
                         try {
-                            val finished = withTimeoutOrNull(120_000L) {
+                            val finished = withTimeoutOrNull(180_000L) {
                                 when (root.label) {
                                     "Anime" -> crawlMixedSource(root.url, "Anime", "Anime Series", 0, scraper)
                                     "Bangla" -> crawlMixedSource(root.url, "Bangla Movies", "Bangla Series", 0, scraper)
@@ -156,7 +156,7 @@ class SyncWorker @AssistedInject constructor(
                                 true
                             } ?: false
                             if (!finished) {
-                                Log.w("SyncWorker", "Source timed out after 120s: ${root.label}")
+                                Log.w("SyncWorker", "Source timed out after 180s: ${root.label}")
                             } else {
                                 Unit
                             }
@@ -183,7 +183,7 @@ class SyncWorker @AssistedInject constructor(
         depth: Int,
         scraper: com.potflix.data.remote.DirectoryScraper
     ) {
-        if (depth > 5 || !visitedMovieDirectories.add("$category|$url")) return
+        if (depth > 7 || !visitedMovieDirectories.add("$category|$url")) return
         val count = sourceDirectoryCounts.computeIfAbsent(category) { java.util.concurrent.atomic.AtomicInteger() }.incrementAndGet()
         if (count > maxDirectoriesPerSource) return
         val entries = directorySemaphore.withPermit { scraper.scrapeDirectory(url) }
@@ -204,6 +204,18 @@ class SyncWorker @AssistedInject constructor(
                     yearEntries.filter { it.isVideo && !Regex("(?i)S\\d{1,2}E\\d{1,2}|Episode\\s*\\d+").containsMatchIn(it.name) },
                     category
                 )
+
+                // Year directories can contain nested genre/language/letter folders.
+                // Continue traversing those folders instead of stopping at the year level.
+                val nestedStructuralFolders = yearEntries.filter { entry ->
+                    entry.isDirectory &&
+                        entry !in movieDirectories &&
+                        !Regex("(?i)(tv\\s*series|web\\s*series|\\bseries\\b|season\\s*\\d|\\bnatok\\b|\\bserial\\b)")
+                            .containsMatchIn(entry.name)
+                }
+                for (nestedFolder in nestedStructuralFolders) {
+                    crawlMovieSource(nestedFolder.url, category, depth + 1, scraper)
+                }
             }
             return
         }
@@ -234,7 +246,7 @@ class SyncWorker @AssistedInject constructor(
                 entry !in seriesFolders &&
                 entry.name.trimEnd('/').lowercase() !in ignoredNames
         }
-        for (folder in structuralFolders.take(80)) {
+        for (folder in structuralFolders) {
             crawlMovieSource(folder.url, category, depth + 1, scraper)
         }
     }
@@ -248,7 +260,7 @@ class SyncWorker @AssistedInject constructor(
         scraper: com.potflix.data.remote.DirectoryScraper,
         folderName: String = url.trimEnd('/').substringAfterLast('/').ifBlank { category }
     ) {
-        if (depth > 6 || !visitedTvDirectories.add("$category|$url")) return
+        if (depth > 8 || !visitedTvDirectories.add("$category|$url")) return
         val count = sourceDirectoryCounts.computeIfAbsent(category) { java.util.concurrent.atomic.AtomicInteger() }.incrementAndGet()
         if (count > maxDirectoriesPerSource) return
 
@@ -274,10 +286,10 @@ class SyncWorker @AssistedInject constructor(
             return
         }
 
-        if (depth == 6) return
+        if (depth == 8) return
 
         coroutineScope {
-            directories.take(80).map { child ->
+            directories.map { child ->
                 async(Dispatchers.IO) {
                     crawlTvSource(
                         url = child.url,
@@ -300,7 +312,7 @@ class SyncWorker @AssistedInject constructor(
         folderName: String = url.trimEnd('/').substringAfterLast('/').ifBlank { movieCategory },
         inheritedMode: String? = null
     ) {
-        if (depth > 6 || !visitedMixedDirectories.add(url)) return
+        if (depth > 8 || !visitedMixedDirectories.add(url)) return
         val count = sourceDirectoryCounts.computeIfAbsent(movieCategory) { java.util.concurrent.atomic.AtomicInteger() }.incrementAndGet()
         if (count > maxDirectoriesPerSource) return
         val entries = directorySemaphore.withPermit { scraper.scrapeDirectory(url) }
@@ -350,9 +362,9 @@ class SyncWorker @AssistedInject constructor(
             else processMovieFiles(videoFiles, movieCategory)
         }
 
-        if (depth == 6) return
+        if (depth == 8) return
         coroutineScope {
-            directories.take(80).map { child ->
+            directories.map { child ->
                 async(Dispatchers.IO) {
                     val childName = child.name
                     val childMode = when {
@@ -565,9 +577,9 @@ class SyncWorker @AssistedInject constructor(
                 suspend fun collectMedia(folderUrl: String, depth: Int): List<com.potflix.data.remote.ScrapedEntry> {
                     val entries = scraper.scrapeDirectory(folderUrl)
                     val videos = entries.filter { it.isVideo }
-                    if (videos.isNotEmpty() || depth >= 2) return videos
+                    if (videos.isNotEmpty() || depth >= 4) return videos
                     val nested = mutableListOf<com.potflix.data.remote.ScrapedEntry>()
-                    for (child in entries.filter { it.isDirectory }.take(12)) {
+                    for (child in entries.filter { it.isDirectory }) {
                         nested.addAll(collectMedia(child.url, depth + 1))
                     }
                     return nested
@@ -575,7 +587,7 @@ class SyncWorker @AssistedInject constructor(
 
                 val contents = scraper.scrapeDirectory(mf.url)
                 val nestedVideos = mutableListOf<com.potflix.data.remote.ScrapedEntry>()
-                for (child in contents.filter { it.isDirectory }.take(12)) {
+                for (child in contents.filter { it.isDirectory }) {
                     nestedVideos.addAll(collectMedia(child.url, 1))
                 }
                 val allVideos = (contents.filter { it.isVideo } + nestedVideos).distinctBy { it.url }
