@@ -51,7 +51,6 @@ class SyncWorker @AssistedInject constructor(
             val categoryName = inputData.getString("categoryName")
             val isTvSeries = inputData.getBoolean("isTvSeries", false)
             val isFullSync = inputData.getBoolean("isFullSync", false)
-            val isInitialLoad = inputData.getBoolean("isInitialLoad", true)
 
             if (folderUrl != null && categoryName != null) {
                 setProgress(workDataOf("progress_msg" to "Starting sync for $categoryName...", "progress_pct" to 0f))
