@@ -19,6 +19,8 @@ data class Movie(
     val runtime: Int? = null,
     val categoryId: String? = null,
     val tmdbId: Int? = null,
+    val director: String? = null,
+    val certification: String? = null,
     val videos: List<VideoSource>? = null,
     val playbackPosition: Long? = null,
     val duration: Long? = null,
