@@ -150,10 +150,23 @@ class MovieRepositoryImpl @Inject constructor(
                 it.job.equals("Director", ignoreCase = true)
             }?.name ?: details.created_by?.firstOrNull()?.name
 
+            val trailerKey = runCatching {
+                val videos = if (isTv) api.getTvVideos(resolvedTmdbId) else api.getMovieVideos(resolvedTmdbId)
+                videos.results.firstOrNull {
+                    it.site.equals("YouTube", ignoreCase = true) && it.type.equals("Trailer", ignoreCase = true)
+                }?.key
+            }.getOrNull()
+
             Result.success(movie.copy(
                 tmdbId = resolvedTmdbId,
                 poster = details.poster_path?.let { "https://image.tmdb.org/t/p/w500$it" } ?: movie.poster,
                 backdrop = details.backdrop_path?.let { "https://image.tmdb.org/t/p/w1280$it" } ?: movie.backdrop,
+                titleLogo = details.images?.logos?.firstOrNull { it.iso_639_1 == "en" }?.file_path
+                    ?.let { "https://image.tmdb.org/t/p/w500$it" }
+                    ?: details.images?.logos?.firstOrNull()?.file_path
+                        ?.let { "https://image.tmdb.org/t/p/w500$it" }
+                    ?: movie.titleLogo,
+                trailerKey = trailerKey ?: movie.trailerKey,
                 overview = details.overview?.takeIf { it.isNotBlank() } ?: movie.overview,
                 year = releaseDate?.take(4)?.toIntOrNull() ?: movie.year,
                 releaseDate = releaseDate,
