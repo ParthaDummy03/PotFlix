@@ -108,7 +108,14 @@ class PotFlixDatabaseTest {
             url = "https://example.com/duplicate/episode.mkv",
             fileName = "episode.mkv"
         )
-        assertEquals(1, database.movieDao.insertVideosIfAbsent(firstId, listOf(video, video)))
+        val videoInsertCounts = coroutineScope {
+            (0 until 8).map {
+                async(Dispatchers.IO) {
+                    database.movieDao.insertVideosIfAbsent(firstId, listOf(video))
+                }
+            }.awaitAll()
+        }
+        assertEquals(1, videoInsertCounts.sum())
         assertEquals(1, database.movieDao.getVideoUrlsForMovie(firstId).filterNotNull().distinct().size)
     }
 
