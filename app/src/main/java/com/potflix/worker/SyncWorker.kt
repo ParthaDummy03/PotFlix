@@ -676,7 +676,10 @@ class SyncWorker @AssistedInject constructor(
             return
         }
 
-        // Recursively find series folders up to depth 2
+        // Recursively find series folders up to depth 2.
+        // Canonical URL keys prevent cycles and duplicate requests from repeated directory links.
+        val visitedTvFolders = HashSet<String>()
+        visitedTvFolders.add(DirectoryUrlNormalizer.key(baseUrl))
         suspend fun crawl(entries: List<com.potflix.data.remote.ScrapedEntry>, depth: Int, parentFolderName: String = "") {
             if (depth > 2) return
             setProgress(workDataOf("progress_msg" to "Syncing TV Series...", "progress_pct" to 90f))
@@ -695,7 +698,7 @@ class SyncWorker @AssistedInject constructor(
                         folder.name
                     }
                     processSeriesFolder(seriesTitle, folder.url, categoryName)
-                } else {
+                } else if (visitedTvFolders.add(DirectoryUrlNormalizer.key(folder.url))) {
                     crawl(scraper.scrapeDirectory(folder.url), depth + 1, parentFolderName = folder.name)
                 }
             }
