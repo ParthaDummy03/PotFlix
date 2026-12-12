@@ -1,6 +1,8 @@
 package com.potflix.presentation.navigation
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.automirrored.outlined.List
@@ -50,13 +52,19 @@ sealed class BottomNavItem(
         Screen.Movies.route,
         com.potflix.R.drawable.ic_nav_movies_hover,
         com.potflix.R.drawable.ic_nav_movies,
-        "Movies\nSeries"
+        "Movies"
     )
     object TvSeries : BottomNavItem(
         Screen.TvSeries.route,
         com.potflix.R.drawable.ic_nav_tvseries_hover,
         com.potflix.R.drawable.ic_nav_tvseries,
         "Series"
+    )
+    object Anime : BottomNavItem(
+        Screen.Anime.route,
+        com.potflix.R.drawable.ic_nav_movies_hover,
+        com.potflix.R.drawable.ic_nav_movies,
+        "Anime"
     )
     object Settings : BottomNavItem(
         Screen.Settings.route,
@@ -77,6 +85,8 @@ fun BottomNavBar(navController: NavController) {
     val items = listOf(
         BottomNavItem.Home,
         BottomNavItem.Movies,
+        BottomNavItem.TvSeries,
+        BottomNavItem.Anime,
         BottomNavItem.Watchlist,
         BottomNavItem.Settings
     )
@@ -98,7 +108,17 @@ fun BottomNavBar(navController: NavController) {
 
     // Mobile: Standard Bottom Navigation Bar
     NavigationBar(
-        modifier = Modifier.clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)),
+        modifier = Modifier
+            .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
+            .border(
+                androidx.compose.foundation.BorderStroke(
+                    1.dp,
+                    androidx.compose.ui.graphics.Brush.horizontalGradient(
+                        listOf(Color(0xFF8B5CF6), Color(0xFFFF3D81), Color(0xFFFFA34D))
+                    )
+                ),
+                RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
+            ),
         containerColor = Color(0xFF0A0A0A),
         contentColor = PotFlixRed,
         tonalElevation = 0.dp,
@@ -106,6 +126,10 @@ fun BottomNavBar(navController: NavController) {
     ) {
         items.forEach { item ->
             val selected = currentRoute == item.route
+            val iconScale by animateFloatAsState(
+                targetValue = if (selected) 1.12f else 1f,
+                label = "navigationIconScale"
+            )
 
             NavigationBarItem(
                 alwaysShowLabel = true,
@@ -113,7 +137,10 @@ fun BottomNavBar(navController: NavController) {
                     Icon(
                         painter = androidx.compose.ui.res.painterResource(id = if (selected) item.selectedIcon else item.unselectedIcon),
                         contentDescription = item.label,
-                        modifier = Modifier.size(24.dp)
+                        modifier = Modifier.size(24.dp).graphicsLayer {
+                            scaleX = iconScale
+                            scaleY = iconScale
+                        }
                     )
                 },
                 label = {
@@ -157,6 +184,7 @@ fun TvSideNavRail(navController: NavController) {
         BottomNavItem.Home,
         BottomNavItem.Movies,
         BottomNavItem.TvSeries,
+        BottomNavItem.Anime,
         BottomNavItem.Watchlist,
         BottomNavItem.Settings
     )
