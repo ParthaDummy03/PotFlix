@@ -95,27 +95,24 @@ class SearchViewModel @Inject constructor(
 
     fun setYearFilter(value: String?) {
         _selectedYear.value = value
-        applyFilters()
-        if (_allResults.value.isEmpty() && value != null) performSearch(_searchQuery.value)
+        performSearch(_searchQuery.value)
     }
 
     fun setCategoryFilter(value: String?) {
         _selectedCategory.value = value
-        applyFilters()
-        if (_allResults.value.isEmpty() && value != null) performSearch(_searchQuery.value)
+        performSearch(_searchQuery.value)
     }
 
     fun setGenreFilter(value: String?) {
         _selectedGenre.value = value
-        applyFilters()
-        if (_allResults.value.isEmpty() && value != null) performSearch(_searchQuery.value)
+        performSearch(_searchQuery.value)
     }
 
     fun clearFilters() {
         _selectedYear.value = null
         _selectedCategory.value = null
         _selectedGenre.value = null
-        applyFilters()
+        performSearch(_searchQuery.value)
     }
 
     private fun applyFilters() {
