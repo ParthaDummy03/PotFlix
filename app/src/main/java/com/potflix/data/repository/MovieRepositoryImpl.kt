@@ -155,23 +155,23 @@ class MovieRepositoryImpl @Inject constructor(
             val matched = localById.map { it.toDomainModel(activeServer) }.toMutableList()
             val matchedIds = localById.mapNotNull { it.movie.tmdbId }.toSet()
 
-            // Older catalog rows may not have a TMDB ID yet; match only the director's
-            // credited titles against the local title index instead of scanning the full catalog.
-            credits.asSequence()
-                .filter { it.id.toLong() !in matchedIds }
-                .take(30)
-                .forEach { credit ->
+            // Older catalog rows may not have a TMDB ID yet; resolve the credited titles
+            // with one bounded Room query instead of issuing one query per credit.
+            val fallbackCredits = credits.filter { it.id.toLong() !in matchedIds }.take(40)
+            val fallbackTitles = fallbackCredits.mapNotNull { (it.title ?: it.name)?.takeIf(String::isNotBlank) }.distinct()
+            if (fallbackTitles.isNotEmpty()) {
+                val localTitles = movieDao.searchMoviesByTitles(fallbackTitles)
+                fallbackCredits.forEach { credit ->
                     val title = (credit.title ?: credit.name).orEmpty()
-                    if (title.isNotBlank()) {
-                        val normalized = title.lowercase().replace(Regex("[^a-z0-9]"), "")
-                        val year = (credit.release_date ?: credit.first_air_date)?.take(4)
-                        val local = movieDao.searchMovies(title).firstOrNull { item ->
-                            item.movie.title.lowercase().replace(Regex("[^a-z0-9]"), "") == normalized &&
-                                (year == null || item.movie.year.isNullOrBlank() || item.movie.year == year)
-                        }
-                        if (local != null) matched.add(local.toDomainModel(activeServer))
+                    val normalized = title.lowercase().replace(Regex("[^a-z0-9]"), "")
+                    val year = (credit.release_date ?: credit.first_air_date)?.take(4)
+                    val local = localTitles.firstOrNull { item ->
+                        item.movie.title.lowercase().replace(Regex("[^a-z0-9]"), "") == normalized &&
+                            (year == null || item.movie.year.isNullOrBlank() || item.movie.year == year)
                     }
+                    if (local != null) matched.add(local.toDomainModel(activeServer))
                 }
+            }
 
             Result.success(matched.distinctBy { it.url })
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
