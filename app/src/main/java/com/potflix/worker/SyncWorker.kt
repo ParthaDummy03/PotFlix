@@ -94,50 +94,71 @@ class SyncWorker @AssistedInject constructor(
     }
 
     private suspend fun syncAllConfiguredSources() {
-        data class SourceRoot(val label: String, val url: String, val tv: Boolean = false)
+        data class SourceRoot(
+            val label: String,
+            val url: String,
+            val category: String = label,
+            val tv: Boolean = false,
+            val deepTraversal: Boolean = false
+        )
         visitedMovieDirectories.clear()
         visitedTvDirectories.clear()
         visitedMixedDirectories.clear()
         sourceDirectoryCounts.clear()
 
         val movieRoots = listOf(
-            SourceRoot("CTG English", "https://ftp.ctgfun.com/English/"),
-            SourceRoot("CTG Hindi", "https://ftp.ctgfun.com/Indian/Hindi%20Movies/"),
-            SourceRoot("CTG South Indian", "https://ftp.ctgfun.com/Indian/South%20Indian%20Movies/"),
-            SourceRoot("CTG Others", "https://ftp.ctgfun.com/Others/"),
-            SourceRoot("Plus English", "https://fs.plus.net.bd/Movies/English/"),
-            SourceRoot("Plus Hindi", "https://fs.plus.net.bd/Movies/Hindi/"),
-            SourceRoot("Plus Indian Bangla", "https://fs.plus.net.bd/Movies/Indian-Bangla/"),
-            SourceRoot("Plus South Indian", "https://fs.plus.net.bd/Movies/South-Indian/"),
-            SourceRoot("Plus Asian Anime", "https://fs.plus.net.bd/Movies/Asian-Anime/")
+            SourceRoot("CTG English", "https://ftp.ctgfun.com/English/", "English Movies"),
+            SourceRoot("CTG Hindi", "https://ftp.ctgfun.com/Indian/Hindi%20Movies/", "Hindi Movies"),
+            SourceRoot("CTG South Indian", "https://ftp.ctgfun.com/Indian/South%20Indian%20Movies/", "South Indian Movies"),
+            SourceRoot("CTG Others", "https://ftp.ctgfun.com/Others/", "Foreign Language Movies"),
+            SourceRoot("Plus English", "https://fs.plus.net.bd/Movies/English/", "English Movies"),
+            SourceRoot("Plus Hindi", "https://fs.plus.net.bd/Movies/Hindi/", "Hindi Movies"),
+            SourceRoot("Plus Indian Bangla", "https://fs.plus.net.bd/Movies/Indian-Bangla/", "Bangla Movies"),
+            SourceRoot("Plus South Indian", "https://fs.plus.net.bd/Movies/South-Indian/", "South Indian Movies"),
+            SourceRoot("Plus Asian Anime", "https://fs.plus.net.bd/Movies/Asian-Anime/", "Anime Movies"),
+            SourceRoot("FTP-1 English Movies", "http://146.196.48.10/FILE--SERVER/FTP-1/English%20Movies/", "English Movies"),
+            SourceRoot("FTP-2 Foreign Language Movies", "http://146.196.48.10/FILE--SERVER/FTP-2/Foreign%20Language%20Movies/", "Foreign Language Movies"),
+            SourceRoot("FTP-2 Hindi Movies", "http://146.196.48.10/FILE--SERVER/FTP-2/Hindi%20Movies/", "Hindi Movies"),
+            SourceRoot("FTP-2 South Indian Movies", "http://146.196.48.10/FILE--SERVER/FTP-2/South%20Indian%20Movies/", "South Indian Movies")
         ) + (1..11).flatMap { disk ->
             listOf(
-                SourceRoot("CTG Movie Disk $disk", "https://movie.ctgfun.com/disk$disk/"),
-                SourceRoot("CTG Media Disk $disk", "https://media.ctgfun.com/disk$disk/")
+                SourceRoot(
+                    "CTG Movie Disk $disk",
+                    "https://movie.ctgfun.com/disk$disk/",
+                    "Movies",
+                    deepTraversal = disk == 1
+                ),
+                SourceRoot(
+                    "CTG Media Disk $disk",
+                    "https://media.ctgfun.com/disk$disk/",
+                    "Movies",
+                    deepTraversal = disk == 2 || disk == 3
+                )
             )
         } + listOf(
-            SourceRoot("CTG Download", "https://dl.ctgfun.com/"),
-            SourceRoot("CTG Data", "https://data.ctgfun.com/")
+            SourceRoot("CTG Download", "https://dl.ctgfun.com/", "Movies"),
+            SourceRoot("CTG Data", "https://data.ctgfun.com/", "Movies")
         )
 
         val tvRoots = listOf(
-            SourceRoot("TV Series - CTGfun", "https://ftp.ctgfun.com/TV_Series/", true),
-            SourceRoot("TV Series - Plus TV Shows", "https://fs.plus.net.bd/Shows/Tv-Shows/", true),
-            SourceRoot("TV Series - Plus Indian Web Series", "https://fs.plus.net.bd/Shows/Indian-Web-Series/", true),
-            SourceRoot("TV Series - Plus Anime Shows", "https://fs.plus.net.bd/Shows/Anime-Shows/", true)
-        )
-
-        val mixedRoots = listOf(
-            SourceRoot("Anime", "http://146.196.48.10/FILE--SERVER/FTP-1/"),
-            SourceRoot("Bangla", "http://146.196.48.10/FILE--SERVER/FTP-2/")
+            SourceRoot("TV Series - CTGfun", "https://ftp.ctgfun.com/TV_Series/", "TV Series - CTGfun", true),
+            SourceRoot("TV Series - Plus TV Shows", "https://fs.plus.net.bd/Shows/Tv-Shows/", "TV Series - Plus TV Shows", true),
+            SourceRoot("TV Series - Plus Indian Web Series", "https://fs.plus.net.bd/Shows/Indian-Web-Series/", "TV Series - Plus Indian Web Series", true),
+            SourceRoot("TV Series - Plus Anime Shows", "https://fs.plus.net.bd/Shows/Anime-Shows/", "TV Series - Plus Anime Shows", true),
+            SourceRoot(
+                "FTP-2 Hindi TV Series",
+                "http://146.196.48.10/FILE--SERVER/FTP-2/Hindi%20Movies/Hindi%20Tv%20Series/",
+                "Hindi TV Series",
+                true
+            )
         )
         val scraper = PotFlixScraper
-        val total = movieRoots.size + tvRoots.size + mixedRoots.size
+        val total = movieRoots.size + tvRoots.size
         val completed = java.util.concurrent.atomic.AtomicInteger(0)
         val semaphore = Semaphore(6)
 
         coroutineScope {
-            (movieRoots + tvRoots + mixedRoots).map { root ->
+            (movieRoots + tvRoots).map { root ->
                 async(Dispatchers.IO) {
                     semaphore.withPermit {
                         val current = completed.get()
@@ -146,17 +167,24 @@ class SyncWorker @AssistedInject constructor(
                             "progress_pct" to (current * 100f / total)
                         ))
                         try {
-                            val finished = withTimeoutOrNull(180_000L) {
-                                when (root.label) {
-                                    "Anime" -> crawlMixedSource(root.url, "Anime", "Anime Series", 0, scraper)
-                                    "Bangla" -> crawlMixedSource(root.url, "Bangla Movies", "Bangla Series", 0, scraper)
-                                    else -> if (root.tv) crawlTvSource(root.url, root.label, 0, scraper)
-                                        else crawlMovieSource(root.url, root.label, 0, scraper)
+                            val timeoutMs = if (root.deepTraversal) 360_000L else 180_000L
+                            val finished = withTimeoutOrNull(timeoutMs) {
+                                if (root.tv) {
+                                    crawlTvSource(root.url, root.category, 0, scraper)
+                                } else {
+                                    crawlMovieSource(
+                                        root.url,
+                                        root.category,
+                                        0,
+                                        scraper,
+                                        sourceKey = root.label,
+                                        deepTraversal = root.deepTraversal
+                                    )
                                 }
                                 true
                             } ?: false
                             if (!finished) {
-                                Log.w("SyncWorker", "Source timed out after 180s: ${root.label}")
+                                Log.w("SyncWorker", "Source timed out after ${timeoutMs / 1000}s: ${root.label}")
                             } else {
                                 Unit
                             }
@@ -181,11 +209,18 @@ class SyncWorker @AssistedInject constructor(
         url: String,
         category: String,
         depth: Int,
-        scraper: com.potflix.data.remote.DirectoryScraper
+        scraper: com.potflix.data.remote.DirectoryScraper,
+        folderName: String = url.trimEnd('/').substringAfterLast('/'),
+        sourceKey: String = category,
+        deepTraversal: Boolean = false
     ) {
-        if (depth > 7 || !visitedMovieDirectories.add("$category|$url")) return
-        val count = sourceDirectoryCounts.computeIfAbsent(category) { java.util.concurrent.atomic.AtomicInteger() }.incrementAndGet()
-        if (count > maxDirectoriesPerSource) return
+        val maxDepth = if (deepTraversal) 10 else 7
+        val directoryLimit = if (deepTraversal) 2500 else maxDirectoriesPerSource
+        val normalizedUrl = url.trimEnd('/') + "/"
+        if (depth > maxDepth || !visitedMovieDirectories.add(normalizedUrl)) return
+        val count = sourceDirectoryCounts.computeIfAbsent(sourceKey) { java.util.concurrent.atomic.AtomicInteger() }.incrementAndGet()
+        if (count > directoryLimit) return
+        val resolvedCategory = categoryForFolder(folderName, category)
         val entries = directorySemaphore.withPermit { scraper.scrapeDirectory(url) }
         if (entries.isEmpty()) return
 
@@ -196,24 +231,35 @@ class SyncWorker @AssistedInject constructor(
             for (year in yearFolder) {
                 val yearEntries = scraper.scrapeDirectory(year.url)
                 val movieDirectories = yearEntries.filter {
-                    it.isDirectory && !Regex("(?i)(tv\\s*series|web\\s*series|\\bseries\\b|season\\s*\\d|\\bnatok\\b|\\bserial\\b)")
-                        .containsMatchIn(it.name)
+                    it.isDirectory &&
+                        !Regex("(?i)(tv\\s*series|web\\s*series|\\bseries\\b|season\\s*\\d|\\bnatok\\b|\\bserial\\b)")
+                            .containsMatchIn(it.name) &&
+                        !isStructuralMovieFolder(it.name)
                 }
-                processMovieFolders(movieDirectories, category, year.name.filter(Char::isDigit), scraper)
+                processMovieFolders(movieDirectories, resolvedCategory, year.name.filter(Char::isDigit), scraper)
                 processMovieFiles(
                     yearEntries.filter { it.isVideo && !Regex("(?i)S\\d{1,2}E\\d{1,2}|Episode\\s*\\d+").containsMatchIn(it.name) },
-                    category
+                    resolvedCategory
                 )
 
                 // Year directories can contain nested genre/language/letter folders.
                 // Continue traversing those folders instead of stopping at the year level.
                 val nestedStructuralFolders = yearEntries.filter { entry ->
                     entry.isDirectory &&
+                        entry !in movieDirectories &&
                         !Regex("(?i)(tv\\s*series|web\\s*series|\\bseries\\b|season\\s*\\d|\\bnatok\\b|\\bserial\\b)")
                             .containsMatchIn(entry.name)
                 }
-                for (nestedFolder in nestedStructuralFolders) {
-                    crawlMovieSource(nestedFolder.url, category, depth + 1, scraper)
+                for (nestedFolder in nestedStructuralFolders.take(if (deepTraversal) 400 else 200)) {
+                    crawlMovieSource(
+                        nestedFolder.url,
+                        resolvedCategory,
+                        depth + 1,
+                        scraper,
+                        folderName = nestedFolder.name,
+                        sourceKey = sourceKey,
+                        deepTraversal = deepTraversal
+                    )
                 }
             }
             return
@@ -229,9 +275,9 @@ class SyncWorker @AssistedInject constructor(
                 )
         }
         if (movieFolders.isNotEmpty()) {
-            processMovieFolders(movieFolders, category, "", scraper)
+            processMovieFolders(movieFolders, resolvedCategory, "", scraper)
         }
-        processMovieFiles(entries.filter { it.isVideo }, category)
+        processMovieFiles(entries.filter { it.isVideo }, resolvedCategory)
 
         val ignoredNames = setOf("apps", "games", "software", "tutorials", "streamx", "plex", "live")
         val seriesFolders = entries.filter { entry ->
@@ -245,9 +291,38 @@ class SyncWorker @AssistedInject constructor(
                 entry !in seriesFolders &&
                 entry.name.trimEnd('/').lowercase() !in ignoredNames
         }
-        for (folder in structuralFolders) {
-            crawlMovieSource(folder.url, category, depth + 1, scraper)
+        for (folder in structuralFolders.take(if (deepTraversal) 400 else 200)) {
+            crawlMovieSource(
+                folder.url,
+                resolvedCategory,
+                depth + 1,
+                scraper,
+                folderName = folder.name,
+                sourceKey = sourceKey,
+                deepTraversal = deepTraversal
+            )
         }
+    }
+
+    private fun categoryForFolder(folderName: String, fallback: String): String {
+        val name = folderName.lowercase()
+        return when {
+            Regex("(?i)\\b(bangla|bengali|kolkata)\\b").containsMatchIn(name) -> "Bangla Movies"
+            Regex("(?i)\\b(hindi|bollywood)\\b").containsMatchIn(name) -> "Hindi Movies"
+            Regex("(?i)\\b(south\\s*indian|tamil|telugu|malayalam|kannada)\\b").containsMatchIn(name) -> "South Indian Movies"
+            Regex("(?i)\\b(english|hollywood)\\b").containsMatchIn(name) -> "English Movies"
+            Regex("(?i)\\b(foreign|international|korean|japanese|chinese|thai|asian)\\b").containsMatchIn(name) -> "Foreign Language Movies"
+            Regex("(?i)\\banime\\b").containsMatchIn(name) -> "Anime Movies"
+            else -> fallback
+        }
+    }
+
+    private fun isStructuralMovieFolder(folderName: String): Boolean {
+        val name = folderName.trim().lowercase()
+        return name.matches(Regex("[a-z]")) ||
+            name.matches(Regex("\\d{1,2}")) ||
+            Regex("(?i)^(english|hindi|bangla|bengali|foreign language|foreign|international|south indian|tamil|telugu|malayalam|kannada|hollywood|bollywood|movies|films|all movies|action|adventure|animation|comedy|crime|documentary|drama|family|fantasy|horror|mystery|romance|sci.?fi|thriller|war|western|dubbed|dual audio|subtitles|1080p|720p|480p)$")
+                .matches(name)
     }
 
     private val tvDirectorySemaphore = Semaphore(12)
@@ -576,7 +651,7 @@ class SyncWorker @AssistedInject constructor(
                 suspend fun collectMedia(folderUrl: String, depth: Int): List<com.potflix.data.remote.ScrapedEntry> {
                     val entries = scraper.scrapeDirectory(folderUrl)
                     val videos = entries.filter { it.isVideo }
-                    if (videos.isNotEmpty() || depth >= 4) return videos
+                    if (videos.isNotEmpty() || depth >= 6) return videos
                     val nested = mutableListOf<com.potflix.data.remote.ScrapedEntry>()
                     for (child in entries.filter { it.isDirectory }) {
                         nested.addAll(collectMedia(child.url, depth + 1))
