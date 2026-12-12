@@ -35,7 +35,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import com.potflix.presentation.theme.PotFlixTheme
+import com.potflix.presentation.theme.PousheTheme
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.delay
 import org.videolan.libvlc.LibVLC
@@ -71,7 +71,7 @@ class PlayerActivity : ComponentActivity() {
         val fallbackUrls = intent.getStringArrayListExtra("fallbackUrls")?.toList().orEmpty()
 
         setContent {
-            PotFlixTheme {
+            PousheTheme {
                 VlcVideoPlayer(
                     movieUrl = movieUrl,
                     streamUrl = streamUrl, 
