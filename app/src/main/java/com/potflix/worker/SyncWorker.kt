@@ -75,7 +75,13 @@ class SyncWorker @AssistedInject constructor(
             }
 
             applicationContext.getSharedPreferences("potflix_prefs", Context.MODE_PRIVATE)
-                .edit().putLong("last_sync_time", System.currentTimeMillis()).apply()
+                .edit()
+                .putLong("last_sync_time", System.currentTimeMillis())
+                .apply()
+            if (folderUrl == null) {
+                applicationContext.getSharedPreferences("potflix_prefs", Context.MODE_PRIVATE)
+                    .edit().putInt("catalog_crawl_version", 2).apply()
+            }
             setProgress(workDataOf("progress_msg" to "Sync completed successfully!", "progress_pct" to 100f))
             Log.d("SyncWorker", "Background sync completed successfully")
             Result.success()
