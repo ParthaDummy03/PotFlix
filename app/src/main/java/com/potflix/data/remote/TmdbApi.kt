@@ -113,6 +113,7 @@ data class TmdbDetailDto(
     val backdrop_path: String?,
     val release_date: String?,
     val first_air_date: String?,
+    val overview: String?,
     val genres: List<TmdbGenre>?,
     val original_language: String?,
     val runtime: Int?, // For movies
