@@ -134,6 +134,22 @@ interface MovieDao {
     @Query("SELECT * FROM categories")
     suspend fun getCategories(): List<CategoryEntity>
     
+    @Query("""
+        UPDATE movies
+        SET category = CASE
+            WHEN lower(category) LIKE '%hindi%' THEN 'Hindi Movies'
+            WHEN lower(category) LIKE '%bangla%' OR lower(category) LIKE '%bengali%' OR lower(category) = 'bangla' THEN 'Bangla Movies'
+            WHEN lower(category) LIKE '%south indian%' OR lower(category) LIKE '%tamil%' OR lower(category) LIKE '%telugu%' OR lower(category) LIKE '%malayalam%' OR lower(category) LIKE '%kannada%' THEN 'South Indian Movies'
+            WHEN lower(category) LIKE '%english%' THEN 'English Movies'
+            WHEN lower(category) LIKE '%foreign%' OR lower(category) LIKE '%international%' OR lower(category) LIKE '%other%' THEN 'Foreign Language Movies'
+            WHEN lower(category) LIKE '%anime%' THEN 'Anime Movies'
+            WHEN lower(category) LIKE '%ctg movie disk%' OR lower(category) LIKE '%ctg media disk%' OR lower(category) LIKE '%ctg download%' OR lower(category) LIKE '%ctg data%' THEN 'Movies'
+            ELSE category
+        END
+        WHERE category LIKE 'CTG %' OR category LIKE 'Plus %' OR category IN ('Bangla', 'Anime')
+    """)
+    suspend fun normalizeLegacySourceCategories(): Int
+
     @Query("SELECT DISTINCT category FROM movies WHERE category IS NOT NULL AND category != ''")
     suspend fun getDistinctCategories(): List<String>
 
