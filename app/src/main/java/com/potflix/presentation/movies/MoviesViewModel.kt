@@ -97,7 +97,7 @@ class MoviesViewModel @Inject constructor(
                         !category.id.contains("animation", ignoreCase = true) &&
                         !category.name.contains("anime", ignoreCase = true) &&
                         !category.name.contains("animation", ignoreCase = true)
-                }.shuffled().take(7)
+                }
                 
                 selectedCategories.forEach { category ->
                     repository.getLatestMovies(category.id).onSuccess { moviesInCat ->
