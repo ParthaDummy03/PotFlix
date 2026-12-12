@@ -27,7 +27,8 @@ fun Top10Row(
     onMovieClick: (Movie) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    if (movies.isEmpty()) return
+    val uniqueMovies = movies.distinctBy { it.url }
+    if (uniqueMovies.isEmpty()) return
 
     Column(modifier = modifier.padding(vertical = 12.dp)) {
         Row(
@@ -51,7 +52,7 @@ fun Top10Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             itemsIndexed(
-                items = movies.take(10),
+                items = uniqueMovies.take(10),
                 key = { _, movie -> movie.url },
                 contentType = { _, _ -> "top10Item" }
             ) { index, movie ->
