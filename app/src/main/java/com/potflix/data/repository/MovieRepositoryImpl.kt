@@ -110,24 +110,65 @@ class MovieRepositoryImpl @Inject constructor(
     }
 
     override suspend fun getMovieDetails(movie: Movie): Result<Movie> {
-        if (movie.tmdbId == null) return Result.success(movie)
-        
         return try {
-            val tmdbDetails = if (movie.type == "tv") {
-                api.getTvDetail(movie.tmdbId)
+            val isTv = movie.type == "tv"
+            val resolvedTmdbId = movie.tmdbId ?: run {
+                val search = if (isTv) {
+                    api.searchTv(movie.title, movie.year?.toString())
+                } else {
+                    api.searchMovie(movie.title, movie.year?.toString())
+                }
+                val normalizedTitle = movie.title.lowercase().replace(Regex("[^a-z0-9]"), "")
+                search.results.firstOrNull { result ->
+                    val candidateTitle = (result.title ?: result.name).orEmpty()
+                        .lowercase().replace(Regex("[^a-z0-9]"), "")
+                    val candidateDate = result.releaseDate ?: result.firstAirDate
+                    candidateTitle == normalizedTitle &&
+                        (movie.year == null || candidateDate.isNullOrBlank() ||
+                            candidateDate.take(4) == movie.year.toString())
+                }?.id
+            } ?: return Result.success(movie)
+
+            val details = if (isTv) {
+                api.getTvDetail(resolvedTmdbId)
             } else {
-                api.getMovieDetail(movie.tmdbId)
+                api.getMovieDetail(resolvedTmdbId)
             }
-            
-            val updatedMovie = movie.copy(
-                runtime = tmdbDetails.runtime ?: tmdbDetails.episode_run_time?.firstOrNull(),
-                language = tmdbDetails.original_language ?: movie.language,
-                cast = tmdbDetails.credits?.cast?.map { it.name }?.take(10),
-                rating = tmdbDetails.vote_average ?: movie.rating
-            )
-            Result.success(updatedMovie)
+            val certification = if (isTv) {
+                details.content_ratings?.results
+                    ?.sortedBy { if (it.iso_3166_1 == "BD") 0 else if (it.iso_3166_1 == "US") 1 else 2 }
+                    ?.firstOrNull { !it.rating.isNullOrBlank() }?.rating
+            } else {
+                details.release_dates?.results
+                    ?.sortedBy { if (it.iso_3166_1 == "BD") 0 else if (it.iso_3166_1 == "US") 1 else 2 }
+                    ?.flatMap { it.release_dates.orEmpty() }
+                    ?.firstOrNull { !it.certification.isNullOrBlank() }?.certification
+            }
+            val releaseDate = (details.release_date ?: details.first_air_date)
+                ?.takeIf { it.isNotBlank() } ?: movie.releaseDate
+            val director = details.credits?.crew?.firstOrNull {
+                it.job.equals("Director", ignoreCase = true)
+            }?.name ?: details.created_by?.firstOrNull()?.name
+
+            Result.success(movie.copy(
+                tmdbId = resolvedTmdbId,
+                poster = details.poster_path?.let { "https://image.tmdb.org/t/p/w500$it" } ?: movie.poster,
+                backdrop = details.backdrop_path?.let { "https://image.tmdb.org/t/p/w1280$it" } ?: movie.backdrop,
+                overview = movie.overview?.takeIf { it.isNotBlank() }
+                    ?: movie.overview ?: movie.overview,
+                year = releaseDate?.take(4)?.toIntOrNull() ?: movie.year,
+                releaseDate = releaseDate,
+                runtime = details.runtime ?: details.episode_run_time?.firstOrNull() ?: movie.runtime,
+                language = details.original_language ?: movie.language,
+                genres = details.genres?.map { it.name }?.takeIf { it.isNotEmpty() } ?: movie.genres,
+                cast = details.credits?.cast?.sortedBy { it.order }?.map { it.name }?.distinct()?.take(12)
+                    ?: movie.cast,
+                director = director ?: movie.director,
+                certification = certification ?: movie.certification,
+                rating = details.vote_average?.takeIf { it > 0.0 } ?: movie.rating
+            ))
         } catch (e: Exception) {
-            android.util.Log.e("MovieRepositoryImpl", "Failed to fetch tmdb details", e)
+            android.util.Log.e("MovieRepositoryImpl", "Failed to fetch TMDB details for ${movie.title}", e)
             Result.success(movie)
         }
     }
