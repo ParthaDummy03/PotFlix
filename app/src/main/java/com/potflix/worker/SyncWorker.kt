@@ -14,6 +14,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.Semaphore
@@ -39,6 +41,9 @@ class SyncWorker @AssistedInject constructor(
     private val visitedMovieDirectories = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val visitedTvDirectories = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val visitedMixedDirectories = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private val sourceDirectoryCounts = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.atomic.AtomicInteger>()
+    private val directorySemaphore = Semaphore(8)
+    private val maxDirectoriesPerSource = 120
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         try {
@@ -74,6 +79,8 @@ class SyncWorker @AssistedInject constructor(
             setProgress(workDataOf("progress_msg" to "Sync completed successfully!", "progress_pct" to 100f))
             Log.d("SyncWorker", "Background sync completed successfully")
             Result.success()
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.e("SyncWorker", "Sync failed; WorkManager will retry", e)
             Result.retry()
@@ -85,6 +92,7 @@ class SyncWorker @AssistedInject constructor(
         visitedMovieDirectories.clear()
         visitedTvDirectories.clear()
         visitedMixedDirectories.clear()
+        sourceDirectoryCounts.clear()
 
         val movieRoots = listOf(
             SourceRoot("CTG English", "https://ftp.ctgfun.com/English/"),
@@ -132,16 +140,26 @@ class SyncWorker @AssistedInject constructor(
                             "progress_pct" to (current * 100f / total)
                         ))
                         try {
-                            when (root.label) {
-                                "Anime" -> crawlMixedSource(root.url, "Anime", "Anime Series", 0, scraper)
-                                "Bangla" -> crawlMixedSource(root.url, "Bangla Movies", "Bangla Series", 0, scraper)
-                                else -> if (root.tv) crawlTvSource(root.url, root.label, 0, scraper)
-                                    else crawlMovieSource(root.url, root.label, 0, scraper)
-                            }
+                            val finished = withTimeoutOrNull(90_000L) {
+                                when (root.label) {
+                                    "Anime" -> crawlMixedSource(root.url, "Anime", "Anime Series", 0, scraper)
+                                    "Bangla" -> crawlMixedSource(root.url, "Bangla Movies", "Bangla Series", 0, scraper)
+                                    else -> if (root.tv) crawlTvSource(root.url, root.label, 0, scraper)
+                                        else crawlMovieSource(root.url, root.label, 0, scraper)
+                                }
+                                true
+                            } ?: false
+                            if (!finished) Log.w("SyncWorker", "Source timed out after 90s: ${root.label}")
+                        } catch (e: CancellationException) {
+                            throw e
                         } catch (e: Exception) {
                             Log.w("SyncWorker", "Source unavailable: ${root.url}", e)
                         } finally {
-                            completed.incrementAndGet()
+                            val done = completed.incrementAndGet()
+                            setProgress(workDataOf(
+                                "progress_msg" to "Scanned $done of $total sources",
+                                "progress_pct" to (done * 100f / total)
+                            ))
                         }
                     }
                 }
@@ -156,7 +174,9 @@ class SyncWorker @AssistedInject constructor(
         scraper: com.potflix.data.remote.DirectoryScraper
     ) {
         if (depth > 5 || !visitedMovieDirectories.add("$category|$url")) return
-        val entries = scraper.scrapeDirectory(url)
+        val count = sourceDirectoryCounts.computeIfAbsent(category) { java.util.concurrent.atomic.AtomicInteger() }.incrementAndGet()
+        if (count > maxDirectoriesPerSource) return
+        val entries = directorySemaphore.withPermit { scraper.scrapeDirectory(url) }
         if (entries.isEmpty()) return
 
         val yearFolder = entries.filter {
@@ -204,7 +224,7 @@ class SyncWorker @AssistedInject constructor(
                 entry !in seriesFolders &&
                 entry.name.trimEnd('/').lowercase() !in ignoredNames
         }
-        for (folder in structuralFolders.take(150)) {
+        for (folder in structuralFolders.take(40)) {
             crawlMovieSource(folder.url, category, depth + 1, scraper)
         }
     }
@@ -219,10 +239,10 @@ class SyncWorker @AssistedInject constructor(
         folderName: String = url.trimEnd('/').substringAfterLast('/').ifBlank { category }
     ) {
         if (depth > 6 || !visitedTvDirectories.add("$category|$url")) return
+        val count = sourceDirectoryCounts.computeIfAbsent(category) { java.util.concurrent.atomic.AtomicInteger() }.incrementAndGet()
+        if (count > maxDirectoriesPerSource) return
 
-        val entries = tvDirectorySemaphore.withPermit {
-            scraper.scrapeDirectory(url)
-        }
+        val entries = directorySemaphore.withPermit { scraper.scrapeDirectory(url) }
         if (entries.isEmpty()) {
             Log.d("SyncWorker", "TV directory empty/unavailable: $url")
             return
@@ -247,7 +267,7 @@ class SyncWorker @AssistedInject constructor(
         if (depth == 6) return
 
         coroutineScope {
-            directories.take(150).map { child ->
+            directories.take(40).map { child ->
                 async(Dispatchers.IO) {
                     crawlTvSource(
                         url = child.url,
@@ -271,7 +291,9 @@ class SyncWorker @AssistedInject constructor(
         inheritedMode: String? = null
     ) {
         if (depth > 6 || !visitedMixedDirectories.add(url)) return
-        val entries = scraper.scrapeDirectory(url)
+        val count = sourceDirectoryCounts.computeIfAbsent(movieCategory) { java.util.concurrent.atomic.AtomicInteger() }.incrementAndGet()
+        if (count > maxDirectoriesPerSource) return
+        val entries = directorySemaphore.withPermit { scraper.scrapeDirectory(url) }
         if (entries.isEmpty()) return
 
         val directories = entries.filter { it.isDirectory }
@@ -320,7 +342,7 @@ class SyncWorker @AssistedInject constructor(
 
         if (depth == 6) return
         coroutineScope {
-            directories.take(150).map { child ->
+            directories.take(40).map { child ->
                 async(Dispatchers.IO) {
                     val childName = child.name
                     val childMode = when {
