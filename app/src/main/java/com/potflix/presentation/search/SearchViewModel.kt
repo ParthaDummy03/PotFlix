@@ -147,11 +147,13 @@ class SearchViewModel @Inject constructor(
                             _selectedGenre.value
                         ).getOrDefault(emptyList())
                     }
-                    val directorSearch = if (query.length >= 3) {
-                        async { repository.searchMoviesByDirector(query).getOrDefault(emptyList()) }
-                    } else null
-                    (titleSearch.await() + (directorSearch?.await() ?: emptyList()))
-                        .distinctBy { it.url }
+                    val titleResults: List<Movie> = titleSearch.await()
+                    val directorResults: List<Movie> = if (query.length >= 3) {
+                        async { repository.searchMoviesByDirector(query).getOrDefault(emptyList()) }.await()
+                    } else {
+                        emptyList()
+                    }
+                    (titleResults + directorResults).distinctBy { it.url }
                 }
 
                 _allResults.value = combined
