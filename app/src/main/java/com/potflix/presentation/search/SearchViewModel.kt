@@ -1,36 +1,44 @@
 package com.potflix.presentation.search
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.potflix.domain.model.Category
+import com.potflix.domain.model.Genre
 import com.potflix.domain.model.Movie
 import com.potflix.domain.repository.MovieRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
+import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
-import javax.inject.Inject
-import android.content.Context
-import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 
 @OptIn(FlowPreview::class)
 @HiltViewModel
 class SearchViewModel @Inject constructor(
     private val repository: MovieRepository,
-    @ApplicationContext private val context: Context
+    @ApplicationContext context: Context
 ) : ViewModel() {
 
     private val prefs = context.getSharedPreferences("search_prefs", Context.MODE_PRIVATE)
-
     private val _searchQuery = MutableStateFlow("")
     val searchQuery = _searchQuery.asStateFlow()
 
+    private val _allResults = MutableStateFlow<List<Movie>>(emptyList())
     private val _searchResults = MutableStateFlow<List<Movie>>(emptyList())
     val searchResults = _searchResults.asStateFlow()
 
     private val _isLoading = MutableStateFlow(false)
     val isLoading = _isLoading.asStateFlow()
 
-    private val _recentSearches = MutableStateFlow<List<String>>(
+    private val _recentSearches = MutableStateFlow(
         prefs.getString("recent", "")?.split(",")?.filter { it.isNotBlank() } ?: emptyList()
     )
     val recentSearches = _recentSearches.asStateFlow()
@@ -38,63 +46,133 @@ class SearchViewModel @Inject constructor(
     private val _suggestedMovies = MutableStateFlow<List<Movie>>(emptyList())
     val suggestedMovies = _suggestedMovies.asStateFlow()
 
-    init {
-        // Fetch suggestions for the empty state
-        viewModelScope.launch {
-            repository.getTrendingSuggestions("all")
-                .onSuccess { _suggestedMovies.value = it }
-        }
+    private val _categories = MutableStateFlow<List<Category>>(emptyList())
+    val categories = _categories.asStateFlow()
+    private val _genres = MutableStateFlow<List<Genre>>(emptyList())
+    val genres = _genres.asStateFlow()
+    private val _years = MutableStateFlow<List<String>>(emptyList())
+    val years = _years.asStateFlow()
 
+    private val _selectedYear = MutableStateFlow<String?>(null)
+    val selectedYear = _selectedYear.asStateFlow()
+    private val _selectedCategory = MutableStateFlow<String?>(null)
+    val selectedCategory = _selectedCategory.asStateFlow()
+    private val _selectedGenre = MutableStateFlow<String?>(null)
+    val selectedGenre = _selectedGenre.asStateFlow()
+
+    private var searchJob: Job? = null
+
+    init {
+        viewModelScope.launch {
+            repository.getTrendingSuggestions("all").onSuccess { _suggestedMovies.value = it }
+        }
+        viewModelScope.launch {
+            repository.getCategories().onSuccess { _categories.value = it }
+            repository.getGenres().onSuccess { _genres.value = it }
+        }
         _searchQuery
-            .debounce(500)
-            .filter { it.isNotEmpty() }
-            .onEach { query ->
-                performSearch(query)
-            }
+            .debounce(450)
+            .distinctUntilChanged()
+            .onEach { performSearch(it) }
             .launchIn(viewModelScope)
     }
 
     fun saveRecentSearch(query: String) {
         if (query.isBlank()) return
-        val currentList = _recentSearches.value.toMutableList()
-        if (currentList.contains(query)) {
-            currentList.remove(query)
+        val updated = _recentSearches.value.toMutableList().apply {
+            remove(query)
+            add(0, query)
+            if (size > 5) removeAt(lastIndex)
         }
-        currentList.add(0, query)
-        if (currentList.size > 3) currentList.removeLast()
-        _recentSearches.value = currentList
-        prefs.edit().putString("recent", currentList.joinToString(",")).apply()
+        _recentSearches.value = updated
+        prefs.edit().putString("recent", updated.joinToString(",")).apply()
     }
 
     fun onQueryChange(query: String) {
         _searchQuery.value = query
-        if (query.isEmpty()) {
-            _searchResults.value = emptyList()
+    }
+
+    fun setYearFilter(value: String?) {
+        _selectedYear.value = value
+        applyFilters()
+        if (_allResults.value.isEmpty() && value != null) performSearch(_searchQuery.value)
+    }
+
+    fun setCategoryFilter(value: String?) {
+        _selectedCategory.value = value
+        applyFilters()
+        if (_allResults.value.isEmpty() && value != null) performSearch(_searchQuery.value)
+    }
+
+    fun setGenreFilter(value: String?) {
+        _selectedGenre.value = value
+        applyFilters()
+        if (_allResults.value.isEmpty() && value != null) performSearch(_searchQuery.value)
+    }
+
+    fun clearFilters() {
+        _selectedYear.value = null
+        _selectedCategory.value = null
+        _selectedGenre.value = null
+        applyFilters()
+    }
+
+    private fun applyFilters() {
+        val year = _selectedYear.value
+        val category = _selectedCategory.value
+        val genre = _selectedGenre.value
+        _searchResults.value = _allResults.value.filter { movie ->
+            (year == null || movie.year?.toString() == year) &&
+                (category == null || movie.categoryId.equals(category, ignoreCase = true)) &&
+                (genre == null || movie.genres.orEmpty().any { it.equals(genre, ignoreCase = true) })
         }
     }
 
     private fun performSearch(query: String) {
-        viewModelScope.launch {
+        searchJob?.cancel()
+        searchJob = viewModelScope.launch {
             _isLoading.value = true
-            repository.searchMovies(query).onSuccess { movies ->
-                _searchResults.value = movies
-                
-                movies.forEach { movie ->
-                    launch {
-                        repository.getMovieDetails(movie).onSuccess { detailedMovie ->
-                            if (detailedMovie.poster != null) {
-                                val currentList = _searchResults.value.toMutableList()
-                                val index = currentList.indexOfFirst { it.url == movie.url }
-                                if (index != -1) {
-                                    currentList[index] = detailedMovie
-                                    _searchResults.value = currentList
+            try {
+                val combined = coroutineScope {
+                    val titleSearch = async { repository.searchMovies(query).getOrDefault(emptyList()) }
+                    val directorSearch = if (query.length >= 2) {
+                        async { repository.searchMoviesByDirector(query).getOrDefault(emptyList()) }
+                    } else null
+                    (titleSearch.await() + (directorSearch?.await() ?: emptyList()))
+                        .distinctBy { it.url }
+                }
+
+                _allResults.value = combined
+                _years.value = combined.mapNotNull { it.year?.toString() }.distinct().sortedDescending()
+                applyFilters()
+                _isLoading.value = false
+
+                // Enrich only the first 12 visible candidates, with a small concurrency limit.
+                val semaphore = Semaphore(3)
+                coroutineScope {
+                    combined.take(12).forEach { movie ->
+                        launch {
+                            semaphore.withPermit {
+                                repository.getMovieDetails(movie).onSuccess { detailed ->
+                                    if (detailed != movie) {
+                                        _allResults.value = _allResults.value.map {
+                                            if (it.url == movie.url) detailed else it
+                                        }
+                                        applyFilters()
+                                    }
                                 }
                             }
                         }
                     }
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                _allResults.value = emptyList()
+                _searchResults.value = emptyList()
+                _isLoading.value = false
+                android.util.Log.e("SearchViewModel", "Search failed", error)
             }
-            _isLoading.value = false
         }
     }
 }
