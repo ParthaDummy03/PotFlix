@@ -117,6 +117,23 @@ class MovieRepositoryImpl @Inject constructor(
         }
     }
 
+    override suspend fun searchMoviesFiltered(
+        query: String,
+        year: String?,
+        category: String?,
+        genre: String?
+    ): Result<List<Movie>> {
+        return try {
+            val limit = if (query.isBlank()) 500 else 100
+            val results = movieDao.searchMoviesFiltered(query, year, category, genre, limit)
+            val activeServer = serverPreferences.activeServer.value
+            Result.success(results.map { it.toDomainModel(activeServer) })
+        } catch (e: Exception) {
+            android.util.Log.e("MovieRepositoryImpl", "Error applying search filters", e)
+            Result.failure(e)
+        }
+    }
+
     override suspend fun searchMoviesByDirector(query: String): Result<List<Movie>> {
         if (query.isBlank()) return Result.success(emptyList())
         return try {
