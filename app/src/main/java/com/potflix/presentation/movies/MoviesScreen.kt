@@ -153,8 +153,8 @@ fun MoviesScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Image(
-                        painter = painterResource(id = R.drawable.ic_potflix_logo_vector),
-                        contentDescription = "PotFlix",
+                        painter = painterResource(id = R.drawable.poushe_icon),
+                        contentDescription = "Poushe",
                         modifier = Modifier.height(40.dp)
                     )
                     Text(
