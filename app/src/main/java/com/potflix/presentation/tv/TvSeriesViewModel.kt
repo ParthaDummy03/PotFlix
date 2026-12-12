@@ -11,13 +11,15 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import android.app.Application
 import com.potflix.data.repository.WatchlistRepository
 import com.potflix.data.local.entity.toLocalMovieEntity
 
 @HiltViewModel
 class TvSeriesViewModel @Inject constructor(
     private val repository: MovieRepository,
-    private val watchlistRepository: WatchlistRepository
+    private val watchlistRepository: WatchlistRepository,
+    private val application: Application
 ) : ViewModel() {
 
     private val _categories = MutableStateFlow<List<Category>>(emptyList())
@@ -48,7 +50,38 @@ class TvSeriesViewModel @Inject constructor(
     }
 
     init {
+        observeCatalogSync()
         loadData()
+    }
+
+    private fun observeCatalogSync() {
+        var wasOneTimeSyncing = false
+        androidx.work.WorkManager.getInstance(application)
+            .getWorkInfosByTagLiveData("PousheCatalogSync")
+            .observeForever { workInfos ->
+                val isActive = workInfos?.any {
+                    it.state == androidx.work.WorkInfo.State.RUNNING ||
+                        it.state == androidx.work.WorkInfo.State.ENQUEUED
+                } == true
+
+                if (isActive) {
+                    _isLoading.value = true
+                } else if (wasOneTimeSyncing) {
+                    loadData()
+                }
+                wasOneTimeSyncing = isActive
+            }
+
+        var wasPeriodicSyncing = false
+        androidx.work.WorkManager.getInstance(application)
+            .getWorkInfosByTagLiveData("PoushePeriodicCatalogSync")
+            .observeForever { workInfos ->
+                val isRunning = workInfos?.any {
+                    it.state == androidx.work.WorkInfo.State.RUNNING
+                } == true
+                if (wasPeriodicSyncing && !isRunning) loadData()
+                wasPeriodicSyncing = isRunning
+            }
     }
 
     private fun loadData() {
@@ -91,10 +124,11 @@ class TvSeriesViewModel @Inject constructor(
                 val dynamicCategoryMovies = mutableMapOf<String, List<Movie>>()
                 
                 // Filter FOR TV show categories
-                val tvCategories = dbCategories.filter { 
-                    it.id.contains("tvshows") || it.id.contains("Series", ignoreCase = true) 
-                }
-                val selectedCategories = tvCategories.shuffled().take(7)
+                val tvCategories = dbCategories.filter {
+                    it.id.contains("tvshows", ignoreCase = true) ||
+                        it.id.contains("series", ignoreCase = true)
+                }.sortedBy { it.name }
+                val selectedCategories = tvCategories.take(12)
                 
                 selectedCategories.forEach { category ->
                     repository.getLatestMovies(category.id).onSuccess { moviesInCat ->
