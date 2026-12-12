@@ -84,7 +84,7 @@ fun LoginScreen(
                 Spacer(modifier = Modifier.height(48.dp))
                 
                 Text(
-                    text = "Welcome to PotFlix",
+                    text = "Welcome to Poushe",
                     style = MaterialTheme.typography.headlineMedium,
                     color = Color.White,
                     fontWeight = FontWeight.Bold
