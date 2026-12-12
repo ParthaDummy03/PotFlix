@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
@@ -140,10 +141,14 @@ fun DetailScreen(
             )
         ) {
             item {
-                Box(modifier = Modifier.height(300.dp)) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(370.dp)
+                ) {
                     AsyncImage(
-                        model = movie?.backdrop ?: movie?.poster ?: "https://via.placeholder.com/1280x720",
-                        contentDescription = null,
+                        model = movie?.backdrop ?: movie?.poster,
+                        contentDescription = movie?.title,
                         modifier = Modifier.fillMaxSize(),
                         contentScale = ContentScale.Crop
                     )
@@ -152,28 +157,59 @@ fun DetailScreen(
                             .fillMaxSize()
                             .background(
                                 androidx.compose.ui.graphics.Brush.verticalGradient(
-                                    colors = listOf(
-                                        MaterialTheme.colorScheme.background,
-                                        Color.Black.copy(alpha = 0.2f),
-                                        MaterialTheme.colorScheme.background
-                                    ),
-                                    startY = 0f,
-                                    endY = Float.POSITIVE_INFINITY
+                                    colorStops = arrayOf(
+                                        0.0f to Color.Black.copy(alpha = 0.12f),
+                                        0.42f to Color.Black.copy(alpha = 0.18f),
+                                        1.0f to MaterialTheme.colorScheme.background
+                                    )
                                 )
                             )
                     )
+                    AsyncImage(
+                        model = movie?.poster,
+                        contentDescription = movie?.title,
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(start = 20.dp, bottom = 18.dp)
+                            .width(104.dp)
+                            .height(154.dp)
+                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                            .border(
+                                1.dp,
+                                Color.White.copy(alpha = 0.25f),
+                                androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
+                            ),
+                        contentScale = ContentScale.Crop
+                    )
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(start = 138.dp, end = 18.dp, bottom = 28.dp)
+                    ) {
+                        Text(
+                            text = movie?.title ?: "Loading details…",
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color.White,
+                            maxLines = 3,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = listOfNotNull(
+                                movie?.year?.takeIf { it > 0 }?.toString(),
+                                movie?.certification?.takeIf { it.isNotBlank() },
+                                movie?.runtime?.takeIf { it > 0 }?.let { "${it} min" }
+                            ).joinToString("  •  "),
+                            color = Color.White.copy(alpha = 0.88f),
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                    }
                 }
             }
 
             item {
                 Column(modifier = Modifier.padding(16.dp)) {
-                    Text(
-                        text = movie?.title ?: "Unknown Title",
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    
                     // Netflix-style Metadata Row
                     val inWatchlist by viewModel.isInWatchlist.collectAsState()
                     Row(
@@ -214,6 +250,21 @@ fun DetailScreen(
                                         .padding(horizontal = 6.dp, vertical = 2.dp)
                                 ) {
                                     Text(quality.uppercase(), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                            movie?.certification?.takeIf { it.isNotBlank() }?.let { certification ->
+                                Box(
+                                    modifier = Modifier
+                                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(4.dp))
+                                        .background(MaterialTheme.colorScheme.secondaryContainer)
+                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                ) {
+                                    Text(
+                                        certification,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
                                 }
                             }
                         }
@@ -283,10 +334,27 @@ fun DetailScreen(
                             }
                         }
                     }
+                    movie?.director?.takeIf { it.isNotBlank() }?.let { director ->
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Text(
+                            text = "Directed by  $director",
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.82f),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    movie?.releaseDate?.takeIf { it.isNotBlank() }?.let { releaseDate ->
+                        Text(
+                            text = "Release date  $releaseDate",
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(top = 4.dp)
+                        )
+                    }
                     Spacer(modifier = Modifier.height(16.dp))
                     
                     Text(
-                        text = movie?.overview ?: "No overview available.",
+                        text = movie?.overview?.takeIf { it.isNotBlank() } ?: "No overview available.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
                         lineHeight = 22.sp
@@ -489,7 +557,10 @@ fun DetailScreen(
                 }
                 
                 if (selectedSeason != null) {
-                    items(selectedSeason.episodes) { episode ->
+                    itemsIndexed(
+                        items = selectedSeason.episodes,
+                        key = { index, episode -> "${episode.url}#episode-$index" }
+                    ) { _, episode ->
                         var episodeFocused by remember { mutableStateOf(false) }
                         ListItem(
                             modifier = Modifier
