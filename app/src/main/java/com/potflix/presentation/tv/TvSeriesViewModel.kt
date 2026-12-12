@@ -123,7 +123,7 @@ class TvSeriesViewModel @Inject constructor(
                     it.id.contains("tvshows", ignoreCase = true) ||
                         it.id.contains("series", ignoreCase = true)
                 }.sortedBy { it.name }
-                val selectedCategories = tvCategories.take(12)
+                val selectedCategories = tvCategories
                 
                 selectedCategories.forEach { category ->
                     repository.getLatestMovies(category.id).onSuccess { moviesInCat ->
