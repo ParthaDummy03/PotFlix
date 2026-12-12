@@ -120,8 +120,10 @@ class TvSeriesViewModel @Inject constructor(
                 
                 // Filter FOR TV show categories
                 val tvCategories = dbCategories.filter {
-                    it.id.contains("tvshows", ignoreCase = true) ||
-                        it.id.contains("series", ignoreCase = true)
+                    (it.id.contains("tvshows", ignoreCase = true) ||
+                        it.id.contains("series", ignoreCase = true)) &&
+                        !it.id.contains("anime", ignoreCase = true) &&
+                        !it.id.contains("animation", ignoreCase = true)
                 }.sortedBy { it.name }
                 val selectedCategories = tvCategories
                 
