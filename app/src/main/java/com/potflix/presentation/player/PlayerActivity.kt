@@ -18,6 +18,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -179,13 +181,16 @@ fun VlcVideoPlayer(
         }
     }
 
-    LaunchedEffect(currentStreamUrl, subtitleUrl) {
+    LaunchedEffect(currentStreamUrl, subtitleUrl, subtitleSize, subtitleBackground, subtitlePosition) {
         val media = if (currentStreamUrl.startsWith("/")) {
             Media(libVLC, currentStreamUrl)
         } else {
             Media(libVLC, Uri.parse(currentStreamUrl))
         }
         media.setHWDecoderEnabled(true, false)
+        media.addOption(":freetype-rel-fontsize=" + when (subtitleSize) { "S" -> "14"; "L" -> "22"; else -> "18" })
+        media.addOption(":freetype-background-opacity=" + when (subtitleBackground) { "None" -> "0"; "Box" -> "255"; else -> "110" })
+        media.addOption(":sub-margin=" + when (subtitlePosition) { "Low" -> "12"; "High" -> "72"; else -> "42" })
         
         if (playbackPosition > 0L && currentStreamUrl == streamUrl) {
             media.addOption(":start-time=${playbackPosition / 1000}")
@@ -209,6 +214,16 @@ fun VlcVideoPlayer(
     var currentTime by remember { mutableStateOf(0L) }
     var totalDuration by remember { mutableStateOf(0L) }
     var isControlsVisible by remember { mutableStateOf(true) }
+    var isPlaybackLocked by remember { mutableStateOf(false) }
+    var playbackRate by remember { mutableStateOf(1.0f) }
+    var showSpeedMenu by remember { mutableStateOf(false) }
+    var showSubtitleSettings by remember { mutableStateOf(false) }
+    var showCustomSpeedDialog by remember { mutableStateOf(false) }
+    var customSpeedText by remember { mutableStateOf("1.35") }
+    var subtitleSize by remember { mutableStateOf("M") }
+    var subtitleBackground by remember { mutableStateOf("Shaded") }
+    var subtitlePosition by remember { mutableStateOf("Default") }
+    var subtitleDelayMs by remember { mutableStateOf(0L) }
     
     val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
     
@@ -226,6 +241,8 @@ fun VlcVideoPlayer(
                 MediaPlayer.Event.Playing -> {
                     isPlaying = true
                     isBuffering = false
+                    mediaPlayer.setRate(playbackRate)
+                    mediaPlayer.setSpuDelay(subtitleDelayMs * 1000L)
                     if (!initializedTracks) {
                         val aTracks = mediaPlayer.audioTracks?.toList() ?: emptyList()
                         audioTracks = aTracks
@@ -311,7 +328,12 @@ fun VlcVideoPlayer(
             .focusRequester(playerFocusRequester)
             .focusable()
             .onKeyEvent { event ->
-                if (event.type == KeyEventType.KeyDown) {
+                if (isPlaybackLocked) {
+                    if (event.type == KeyEventType.KeyDown && event.key == Key.Back) {
+                        isPlaybackLocked = false
+                        true
+                    } else true
+                } else if (event.type == KeyEventType.KeyDown) {
                     when (event.key) {
                         Key.DirectionCenter,
                         Key.Enter -> {
@@ -400,7 +422,7 @@ fun VlcVideoPlayer(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null
                 ) {
-                    if (!isPipMode) {
+                    if (!isPipMode && !isPlaybackLocked) {
                         isControlsVisible = !isControlsVisible
                         if (showEpisodesPanel) showEpisodesPanel = false
                     }
@@ -466,7 +488,8 @@ fun VlcVideoPlayer(
             }
         }
 
-        // Gesture Areas
+        // Gesture Areas are disabled while playback is locked.
+        if (!isPlaybackLocked) {
         Row(modifier = Modifier.fillMaxSize()) {
             // Left Half: Brightness (vertical) + Seek (horizontal)
             Box(
@@ -632,6 +655,7 @@ fun VlcVideoPlayer(
                 }
             }
         }
+        }
         
         // Seek indicator overlay (centered)
         AnimatedVisibility(
@@ -657,7 +681,7 @@ fun VlcVideoPlayer(
 
         // Custom Modern Controls Overlay
         AnimatedVisibility(
-            visible = isControlsVisible,
+            visible = isControlsVisible && !isPlaybackLocked,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier.fillMaxSize()
@@ -691,6 +715,32 @@ fun VlcVideoPlayer(
                         modifier = Modifier.weight(1f),
                         maxLines = 1
                     )
+
+                    Box {
+                        TextButton(onClick = { showSpeedMenu = true }) {
+                            Text("${playbackRate}×", color = Color.White)
+                        }
+                        DropdownMenu(expanded = showSpeedMenu, onDismissRequest = { showSpeedMenu = false }) {
+                            listOf(0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f).forEach { rate ->
+                                DropdownMenuItem(text = { Text("${rate}×") }, onClick = {
+                                    playbackRate = rate
+                                    mediaPlayer.setRate(rate)
+                                    showSpeedMenu = false
+                                })
+                            }
+                            DropdownMenuItem(text = { Text("Custom speed…") }, onClick = {
+                                customSpeedText = playbackRate.toString()
+                                showSpeedMenu = false
+                                showCustomSpeedDialog = true
+                            })
+                        }
+                    }
+                    TextButton(onClick = { showSubtitleSettings = true }) {
+                        Text("Subtitle Style", color = Color.White)
+                    }
+                    IconButton(onClick = { isPlaybackLocked = true; isControlsVisible = false }) {
+                        Icon(Icons.Default.Lock, contentDescription = "Lock playback", tint = Color.White)
+                    }
                     
                     // Episodes Button
                     if (seasons.isNotEmpty()) {
@@ -858,12 +908,84 @@ fun VlcVideoPlayer(
             }
         }
 
+        if (showCustomSpeedDialog) {
+            AlertDialog(
+                onDismissRequest = { showCustomSpeedDialog = false },
+                title = { Text("Custom playback speed") },
+                text = {
+                    OutlinedTextField(
+                        value = customSpeedText,
+                        onValueChange = { customSpeedText = it.filter { ch -> ch.isDigit() || ch == '.' }.take(4) },
+                        label = { Text("Speed (0.75–2.00)") },
+                        singleLine = true
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val rate = customSpeedText.toFloatOrNull()
+                        if (rate != null && rate in 0.75f..2.0f) {
+                            playbackRate = rate
+                            mediaPlayer.setRate(rate)
+                            showCustomSpeedDialog = false
+                        }
+                    }) { Text("Apply") }
+                },
+                dismissButton = { TextButton(onClick = { showCustomSpeedDialog = false }) { Text("Cancel") } }
+            )
+        }
+
+        if (showSubtitleSettings) {
+            AlertDialog(
+                onDismissRequest = { showSubtitleSettings = false },
+                title = { Text("Subtitle style & timing") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Size")
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("S", "M", "L").forEach { size ->
+                                FilterChip(selected = subtitleSize == size, onClick = { subtitleSize = size }, label = { Text(size) })
+                            }
+                        }
+                        Text("Background")
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("None", "Shaded", "Box").forEach { bg ->
+                                FilterChip(selected = subtitleBackground == bg, onClick = { subtitleBackground = bg }, label = { Text(bg) })
+                            }
+                        }
+                        Text("Position")
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("Low", "Default", "High").forEach { pos ->
+                                FilterChip(selected = subtitlePosition == pos, onClick = { subtitlePosition = pos }, label = { Text(pos) })
+                            }
+                        }
+                        Text("Timing: ${subtitleDelayMs} ms")
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            OutlinedButton(onClick = { subtitleDelayMs = (subtitleDelayMs - 250L).coerceAtLeast(-10000L); mediaPlayer.setSpuDelay(subtitleDelayMs * 1000L) }) { Text("−250") }
+                            OutlinedButton(onClick = { subtitleDelayMs = (subtitleDelayMs + 250L).coerceAtMost(10000L); mediaPlayer.setSpuDelay(subtitleDelayMs * 1000L) }) { Text("+250") }
+                            TextButton(onClick = { subtitleDelayMs = 0L; mediaPlayer.setSpuDelay(0L) }) { Text("Reset") }
+                        }
+                    }
+                },
+                confirmButton = { TextButton(onClick = { showSubtitleSettings = false }) { Text("Done") } }
+            )
+        }
+
+        AnimatedVisibility(visible = isPlaybackLocked && !isPipMode, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                FilledTonalButton(onClick = { isPlaybackLocked = false; isControlsVisible = true }) {
+                    Icon(Icons.Default.LockOpen, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Unlock playback")
+                }
+            }
+        }
+
         // Next Episode Button overlay
         val isNextEpisodeVisible = remember(totalDuration, currentTime, seasons) {
             seasons.isNotEmpty() && totalDuration > 0 && (totalDuration - currentTime <= 120_000L)
         }
         AnimatedVisibility(
-            visible = isNextEpisodeVisible && !isPipMode,
+            visible = isNextEpisodeVisible && !isPipMode && !isPlaybackLocked,
             enter = fadeIn() + androidx.compose.animation.slideInVertically(initialOffsetY = { 50 }),
             exit = fadeOut(),
             modifier = Modifier
@@ -887,7 +1009,7 @@ fun VlcVideoPlayer(
 
         // Episodes Side Panel
         AnimatedVisibility(
-            visible = showEpisodesPanel && !isPipMode,
+            visible = showEpisodesPanel && !isPipMode && !isPlaybackLocked,
             enter = androidx.compose.animation.slideInHorizontally(initialOffsetX = { it }),
             exit = androidx.compose.animation.slideOutHorizontally(targetOffsetX = { it }),
             modifier = Modifier
