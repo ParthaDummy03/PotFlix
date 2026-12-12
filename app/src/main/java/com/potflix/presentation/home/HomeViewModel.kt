@@ -62,7 +62,6 @@ class HomeViewModel @Inject constructor(
     }
 
         init {
-        val prefs = application.getSharedPreferences("potflix_prefs", android.content.Context.MODE_PRIVATE)
         // Catalog refresh is scheduled automatically by WorkManager.
         
         loadHomeData()
