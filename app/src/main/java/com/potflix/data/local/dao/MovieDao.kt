@@ -66,6 +66,33 @@ interface MovieDao {
     suspend fun searchMovies(query: String): List<MovieWithDetails>
 
     @Transaction
+    @Query("""
+        SELECT m.* FROM movies m
+        WHERE (:query = '' OR m.title LIKE '%' || :query || '%' COLLATE NOCASE)
+          AND (:year IS NULL OR m.year = :year)
+          AND (:category IS NULL OR m.category = :category)
+          AND (:genre IS NULL OR EXISTS (
+              SELECT 1 FROM movie_genres mg
+              INNER JOIN genres g ON g.id = mg.genre_id
+              WHERE mg.movie_id = m.id AND g.name = :genre COLLATE NOCASE
+          ))
+        GROUP BY m.title, m.year
+        ORDER BY
+            CASE WHEN m.title LIKE :query COLLATE NOCASE THEN 0
+                 WHEN m.title LIKE :query || '%' COLLATE NOCASE THEN 1
+                 ELSE 2 END,
+            m.year DESC
+        LIMIT :limit
+    """)
+    suspend fun searchMoviesFiltered(
+        query: String,
+        year: String?,
+        category: String?,
+        genre: String?,
+        limit: Int
+    ): List<MovieWithDetails>
+
+    @Transaction
     @Query("SELECT * FROM movies WHERE id = :movieId LIMIT 1")
     suspend fun getMovieById(movieId: Long): MovieWithDetails?
 
