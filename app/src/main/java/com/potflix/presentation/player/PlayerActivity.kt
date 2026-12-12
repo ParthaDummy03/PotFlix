@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -981,7 +980,7 @@ fun VlcVideoPlayer(
         AnimatedVisibility(visible = isPlaybackLocked && !isPipMode, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 FilledTonalButton(onClick = { isPlaybackLocked = false; isControlsVisible = true }) {
-                    Icon(Icons.Default.LockOpen, contentDescription = null)
+                    Icon(Icons.Default.Lock, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
                     Text("Unlock playback")
                 }
