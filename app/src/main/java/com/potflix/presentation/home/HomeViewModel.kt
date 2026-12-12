@@ -172,7 +172,8 @@ class HomeViewModel @Inject constructor(
                 _categoryMovies.value = dynamicCategoryMovies
             }
 
-            _isLoading.value = false
+            // Keep the loading skeleton visible until the active catalog sync has finished.
+            _isLoading.value = isSyncing.value
         }
     }
 }
