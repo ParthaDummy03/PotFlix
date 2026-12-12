@@ -298,13 +298,18 @@ class SyncWorker @AssistedInject constructor(
         }
 
         if (depth > 0 && videoFiles.isNotEmpty() && mode == "movie") {
-            val parsed = PotFlixScraper.parseMovieName(folderName, url, true)
-            processMovieFolders(
-                listOf(parsed),
-                movieCategory,
-                parsed.year?.toString().orEmpty(),
-                scraper
-            )
+            val isYearFolder = folderName.matches(Regex("^\\(?((19|20)\\d{2})\\)?$"))
+            if (isYearFolder) {
+                processMovieFiles(videoFiles, movieCategory)
+            } else {
+                val parsed = PotFlixScraper.parseMovieName(folderName, url, true)
+                processMovieFolders(
+                    listOf(parsed),
+                    movieCategory,
+                    parsed.year?.toString().orEmpty(),
+                    scraper
+                )
+            }
             return
         }
 
