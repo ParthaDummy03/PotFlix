@@ -114,10 +114,13 @@ class SettingsViewModel @Inject constructor(
     
     private fun observeWorkManager() {
         androidx.work.WorkManager.getInstance(application)
-            .getWorkInfosForUniqueWorkLiveData("ManualSync")
+            .getWorkInfosByTagLiveData("PousheCatalogSync")
             .observeForever { workInfos ->
                 if (workInfos.isNullOrEmpty()) return@observeForever
-                val workInfo = workInfos[0]
+                val workInfo = workInfos.firstOrNull {
+                    it.state == androidx.work.WorkInfo.State.RUNNING ||
+                        it.state == androidx.work.WorkInfo.State.ENQUEUED
+                } ?: workInfos.first()
                 
                 isSyncing.value = workInfo.state == androidx.work.WorkInfo.State.RUNNING || 
                                   workInfo.state == androidx.work.WorkInfo.State.ENQUEUED
@@ -157,7 +160,8 @@ class SettingsViewModel @Inject constructor(
             "isInitialLoad" to false
         )
         val workRequest = androidx.work.OneTimeWorkRequestBuilder<com.potflix.worker.SyncWorker>()
-            .setInputData(inputData)
+             .setInputData(inputData)
+            .addTag("PousheCatalogSync")
             .build()
         androidx.work.WorkManager.getInstance(application)
             .enqueueUniqueWork("ManualSync", androidx.work.ExistingWorkPolicy.REPLACE, workRequest)
