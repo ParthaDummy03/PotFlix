@@ -47,6 +47,14 @@ class MovieRepositoryImpl @Inject constructor(
         }
     }
 
+    override suspend fun getSearchYears(): Result<List<String>> {
+        return try {
+            Result.success(movieDao.getDistinctYears())
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     override suspend fun getCategories(): Result<List<Category>> {
         return try {
             val distinctNames = movieDao.getDistinctCategories()
