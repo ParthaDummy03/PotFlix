@@ -107,17 +107,6 @@ class MovieRepositoryImpl @Inject constructor(
         }
     }
 
-    override suspend fun searchMovies(query: String): Result<List<Movie>> {
-        return try {
-            val results = movieDao.searchMovies(query)
-            val activeServer = serverPreferences.activeServer.value
-            Result.success(results.map { it.toDomainModel(activeServer) })
-        } catch (e: Exception) {
-            android.util.Log.e("MovieRepositoryImpl", "Error searching movies", e)
-            Result.failure(e)
-        }
-    }
-
     override suspend fun searchMoviesFiltered(
         query: String,
         year: String?,
