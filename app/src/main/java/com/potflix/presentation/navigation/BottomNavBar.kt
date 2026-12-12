@@ -62,8 +62,8 @@ sealed class BottomNavItem(
     )
     object Anime : BottomNavItem(
         Screen.Anime.route,
-        com.potflix.R.drawable.ic_nav_movies_hover,
-        com.potflix.R.drawable.ic_nav_movies,
+        com.potflix.R.drawable.ic_nav_anime_hover,
+        com.potflix.R.drawable.ic_nav_anime,
         "Anime"
     )
     object Settings : BottomNavItem(
