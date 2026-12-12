@@ -116,10 +116,10 @@ class SyncWorker @AssistedInject constructor(
             SourceRoot("Plus Indian Bangla", "https://fs.plus.net.bd/Movies/Indian-Bangla/", "Bangla Movies"),
             SourceRoot("Plus South Indian", "https://fs.plus.net.bd/Movies/South-Indian/", "South Indian Movies"),
             SourceRoot("Plus Asian Anime", "https://fs.plus.net.bd/Movies/Asian-Anime/", "Anime Movies"),
-            SourceRoot("FTP-1 English Movies", "http://146.196.48.10/FILE--SERVER/FTP-1/English%20Movies/", "English Movies"),
-            SourceRoot("FTP-2 Foreign Language Movies", "http://146.196.48.10/FILE--SERVER/FTP-2/Foreign%20Language%20Movies/", "Foreign Language Movies"),
-            SourceRoot("FTP-2 Hindi Movies", "http://146.196.48.10/FILE--SERVER/FTP-2/Hindi%20Movies/", "Hindi Movies"),
-            SourceRoot("FTP-2 South Indian Movies", "http://146.196.48.10/FILE--SERVER/FTP-2/South%20Indian%20Movies/", "South Indian Movies")
+            SourceRoot("FTP-1 English Movies", "http://146.196.48.10/FILE--SERVER/FTP-1/English%20Movies/", "English Movies", deepTraversal = true),
+            SourceRoot("FTP-2 Foreign Language Movies", "http://146.196.48.10/FILE--SERVER/FTP-2/Foreign%20Language%20Movies/", "Foreign Language Movies", deepTraversal = true),
+            SourceRoot("FTP-2 Hindi Movies", "http://146.196.48.10/FILE--SERVER/FTP-2/Hindi%20Movies/", "Hindi Movies", deepTraversal = true),
+            SourceRoot("FTP-2 South Indian Movies", "http://146.196.48.10/FILE--SERVER/FTP-2/South%20Indian%20Movies/", "South Indian Movies", deepTraversal = true)
         ) + (1..11).flatMap { disk ->
             listOf(
                 SourceRoot(
@@ -305,7 +305,7 @@ class SyncWorker @AssistedInject constructor(
     }
 
     private fun categoryForFolder(folderName: String, fallback: String): String {
-        val name = folderName.lowercase()
+        val name = folderName.lowercase().replace('-', ' ').replace('_', ' ')
         return when {
             Regex("(?i)\\b(bangla|bengali|kolkata)\\b").containsMatchIn(name) -> "Bangla Movies"
             Regex("(?i)\\b(hindi|bollywood)\\b").containsMatchIn(name) -> "Hindi Movies"
@@ -321,6 +321,7 @@ class SyncWorker @AssistedInject constructor(
         val name = folderName.trim().lowercase()
         return name.matches(Regex("[a-z]")) ||
             name.matches(Regex("\\d{1,2}")) ||
+            name.matches(Regex("(?i)^(?:year\\s*)?\\(?((19|20)\\d{2})\\)?(?:\\s*(movies?|films?))?$")) ||
             name.matches(Regex("(?i)^[a-z]\\s*[-–]\\s*[a-z]$")) ||
             name.matches(Regex("(?i)^[a-z]\\s+to\\s+[a-z]$")) ||
             Regex("(?i)^(english|english movies|hindi|hindi movies|bangla|bangla movies|bengali|bengali movies|foreign language|foreign language movies|foreign|international|south indian|south indian movies|tamil|telugu|malayalam|kannada|hollywood|bollywood|anime|anime movies|asian anime|movies|films|all movies|action|adventure|animation|comedy|crime|documentary|drama|family|fantasy|horror|mystery|romance|sci.?fi|thriller|war|western|dubbed|dual audio|subtitles|1080p|720p|480p)$")
