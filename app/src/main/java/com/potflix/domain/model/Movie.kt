@@ -8,7 +8,6 @@ data class Movie(
     val type: String, // "movie" or "tv"
     val poster: String? = null,
     val backdrop: String? = null,
-    val titleLogo: String? = null,
     val overview: String? = null,
     val rating: Double? = null,
     val releaseDate: String? = null,
@@ -26,7 +25,8 @@ data class Movie(
     val playbackPosition: Long? = null,
     val duration: Long? = null,
     val lastPlayedStreamUrl: String? = null,
-    val isWatched: Boolean = false
+    val isWatched: Boolean = false,
+    val titleLogo: String? = null
 )
 
 data class VideoSource(
