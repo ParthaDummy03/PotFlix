@@ -5,6 +5,7 @@ sealed class Screen(val route: String) {
     object Home : Screen("home")
     object Movies : Screen("movies")
     object TvSeries : Screen("tv_series")
+    object Anime : Screen("anime")
     object Search : Screen("search")
     object Settings : Screen("settings")
     object Downloads : Screen("downloads")
