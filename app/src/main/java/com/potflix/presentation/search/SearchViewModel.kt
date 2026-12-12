@@ -69,6 +69,7 @@ class SearchViewModel @Inject constructor(
         viewModelScope.launch {
             repository.getCategories().onSuccess { _categories.value = it }
             repository.getGenres().onSuccess { _genres.value = it }
+            repository.getSearchYears().onSuccess { _years.value = it }
         }
         _searchQuery
             .debounce(450)
@@ -150,7 +151,7 @@ class SearchViewModel @Inject constructor(
                 }
 
                 _allResults.value = combined
-                _years.value = combined.mapNotNull { it.year?.toString() }.distinct().sortedDescending()
+                _years.value = (_years.value + combined.mapNotNull { it.year?.toString() }).distinct().sortedDescending()
                 applyFilters()
                 _isLoading.value = false
 
