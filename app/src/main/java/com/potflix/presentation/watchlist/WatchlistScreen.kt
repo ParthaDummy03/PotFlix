@@ -1,5 +1,6 @@
 package com.potflix.presentation.watchlist
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -7,12 +8,14 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
+import com.potflix.R
 import com.potflix.presentation.common.MovieCard
 import com.potflix.presentation.downloads.DownloadItemCard
 import com.potflix.presentation.downloads.DownloadsViewModel
@@ -32,7 +35,17 @@ fun WatchlistScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("My Library", fontWeight = FontWeight.Bold) }
+                title = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Image(
+                            painter = painterResource(R.drawable.poushe_icon),
+                            contentDescription = "Poushe Logo",
+                            modifier = Modifier.height(34.dp)
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text("My Library", fontWeight = FontWeight.Bold)
+                    }
+                }
             )
         }
     ) { padding ->
