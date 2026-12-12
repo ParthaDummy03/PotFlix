@@ -38,6 +38,12 @@ class HomeViewModel @Inject constructor(
     val isHeroInWatchlist = _isHeroInWatchlist.asStateFlow()
     
     val isSyncing = MutableStateFlow(false)
+    private var oneTimeSyncActive = false
+    private var periodicSyncActive = false
+    private fun updateSyncLoading() {
+        isSyncing.value = oneTimeSyncActive || periodicSyncActive
+        if (isSyncing.value) _isLoading.value = true
+    }
     val syncProgress = MutableStateFlow("Syncing Database...")
 
     private val _toastMessage = MutableStateFlow<String?>(null)
@@ -76,12 +82,9 @@ class HomeViewModel @Inject constructor(
                         it.state == androidx.work.WorkInfo.State.ENQUEUED
                 } == true
 
-                isSyncing.value = isActive
-                if (isActive) {
-                    _isLoading.value = true
-                } else if (wasOneTimeSyncing) {
-                    loadHomeData()
-                }
+                oneTimeSyncActive = isActive
+                updateSyncLoading()
+                if (wasOneTimeSyncing && !isActive) loadHomeData()
                 wasOneTimeSyncing = isActive
             }
 
@@ -92,6 +95,8 @@ class HomeViewModel @Inject constructor(
                 val isRunning = workInfos?.any {
                     it.state == androidx.work.WorkInfo.State.RUNNING
                 } == true
+                periodicSyncActive = isRunning
+                updateSyncLoading()
                 if (wasPeriodicSyncing && !isRunning) loadHomeData()
                 wasPeriodicSyncing = isRunning
             }
