@@ -109,11 +109,18 @@ data class TmdbEpisodeDto(
 )
 
 data class TmdbDetailDto(
+    val poster_path: String?,
+    val backdrop_path: String?,
+    val release_date: String?,
+    val first_air_date: String?,
     val genres: List<TmdbGenre>?,
     val original_language: String?,
     val runtime: Int?, // For movies
     val episode_run_time: List<Int>?, // For TV
     val credits: TmdbCredits?,
+    val created_by: List<TmdbCreator>?,
+    val release_dates: TmdbReleaseDates?,
+    val content_ratings: TmdbContentRatings?,
     val vote_average: Double?
 )
 
@@ -123,7 +130,39 @@ data class TmdbGenre(
 )
 
 data class TmdbCredits(
-    val cast: List<TmdbCast>?
+    val cast: List<TmdbCast>?,
+    val crew: List<TmdbCrew>?
+)
+
+data class TmdbCrew(
+    val name: String,
+    val job: String?
+)
+
+data class TmdbCreator(
+    val name: String
+)
+
+data class TmdbReleaseDates(
+    val results: List<TmdbCountryRelease>?
+)
+
+data class TmdbCountryRelease(
+    val iso_3166_1: String?,
+    val release_dates: List<TmdbReleaseDate>?
+)
+
+data class TmdbReleaseDate(
+    val certification: String?
+)
+
+data class TmdbContentRatings(
+    val results: List<TmdbCountryRating>?
+)
+
+data class TmdbCountryRating(
+    val iso_3166_1: String?,
+    val rating: String?
 )
 
 data class TmdbCast(
