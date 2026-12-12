@@ -289,7 +289,7 @@ class SyncWorker @AssistedInject constructor(
         if (depth == 8) return
 
         coroutineScope {
-            directories.map { child ->
+            directories.take(200).map { child ->
                 async(Dispatchers.IO) {
                     crawlTvSource(
                         url = child.url,
@@ -364,7 +364,7 @@ class SyncWorker @AssistedInject constructor(
 
         if (depth == 8) return
         coroutineScope {
-            directories.map { child ->
+            directories.take(200).map { child ->
                 async(Dispatchers.IO) {
                     val childName = child.name
                     val childMode = when {
