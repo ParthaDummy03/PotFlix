@@ -6,11 +6,9 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Update
-import com.potflix.data.local.entity.CategoryEntity
 import com.potflix.data.local.entity.MovieEntity
 import com.potflix.data.local.entity.MovieWithDetails
 import com.potflix.data.local.entity.GenreEntity
-import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface MovieDao {
@@ -22,10 +20,6 @@ interface MovieDao {
     @Transaction
     @Query("SELECT * FROM movies WHERE is_imdb_top_250 = 1 GROUP BY title, year ORDER BY RANDOM() LIMIT :limit")
     suspend fun getImdbTop250Movies(limit: Int): List<MovieWithDetails>
-
-    @Transaction
-    @Query("SELECT * FROM movies GROUP BY title, year ORDER BY RANDOM() LIMIT :limit")
-    suspend fun getRandomMoviesAll(limit: Int): List<MovieWithDetails>
 
     @Transaction
     @Query("SELECT * FROM movies WHERE category NOT LIKE '%Series%' AND category NOT LIKE 'tvshows%' AND CAST(year AS INTEGER) >= :minYear GROUP BY title, year ORDER BY COALESCE(rating, 0.0) DESC, year DESC LIMIT :limit")
@@ -96,27 +90,8 @@ interface MovieDao {
     @Query("SELECT * FROM movies WHERE title COLLATE NOCASE IN (:titles) GROUP BY title, year")
     suspend fun searchMoviesByTitles(titles: List<String>): List<MovieWithDetails>
 
-    @Transaction
-    @Query("SELECT * FROM movies WHERE id = :movieId LIMIT 1")
-    suspend fun getMovieById(movieId: Long): MovieWithDetails?
-
-    @Query("SELECT COUNT(*) FROM movies")
-    suspend fun getMovieCount(): Int
-
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertMovie(movie: MovieEntity): Long
-
-    @Insert(onConflict = OnConflictStrategy.IGNORE)
-    suspend fun insertGenres(genres: List<com.potflix.data.local.entity.GenreEntity>): List<Long>
-
-    @Insert(onConflict = OnConflictStrategy.IGNORE)
-    suspend fun insertGenre(genre: com.potflix.data.local.entity.GenreEntity): Long
-
-    @Query("SELECT * FROM genres WHERE name = :name LIMIT 1")
-    suspend fun getGenreByName(name: String): com.potflix.data.local.entity.GenreEntity?
-
-    @Insert(onConflict = OnConflictStrategy.IGNORE)
-    suspend fun insertMovieGenreCrossRef(crossRef: com.potflix.data.local.entity.MovieGenreCrossRef)
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertVideo(video: com.potflix.data.local.entity.VideoEntity)
@@ -161,11 +136,6 @@ interface MovieDao {
     }
 
     // Categories (Legacy - we can keep this for any dynamic categories they had)
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insertCategories(categories: List<CategoryEntity>)
-    
-    @Query("SELECT * FROM categories")
-    suspend fun getCategories(): List<CategoryEntity>
     
     @Query("""
         UPDATE movies
@@ -195,8 +165,6 @@ interface MovieDao {
     @Query("SELECT COUNT(*) FROM movies WHERE category = :category AND year = :year")
     suspend fun getCountForCategoryAndYear(category: String, year: String): Int
     
-    @Query("SELECT * FROM categories")
-    fun getCategoriesFlow(): Flow<List<CategoryEntity>>
 
     // New Genre Queries
     @Query("SELECT * FROM genres ORDER BY name ASC")
