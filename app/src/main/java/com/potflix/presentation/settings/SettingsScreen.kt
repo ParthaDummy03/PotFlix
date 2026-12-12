@@ -277,7 +277,7 @@ fun SettingsScreen(
             containerColor = Color(0xFF1E1E28)
         )
     }
-    
+}
 
 @Composable
 private fun SettingsSectionTitle(title: String) {
@@ -321,4 +321,3 @@ private fun SettingsClickableItem(
     }
 }
 
-}
