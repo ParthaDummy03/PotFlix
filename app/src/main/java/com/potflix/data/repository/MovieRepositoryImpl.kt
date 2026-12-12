@@ -57,6 +57,7 @@ class MovieRepositoryImpl @Inject constructor(
 
     override suspend fun getCategories(): Result<List<Category>> {
         return try {
+            movieDao.normalizeLegacySourceCategories()
             val distinctNames = movieDao.getDistinctCategories()
             
             // Format "movies-english" into "Movies English"
