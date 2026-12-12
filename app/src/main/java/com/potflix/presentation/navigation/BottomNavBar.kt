@@ -186,7 +186,7 @@ fun TvSideNavRail(navController: NavController) {
         
         // App logo/title at top
         Text(
-            text = if (isRailExpanded) "PotFlix" else "P",
+            text = if (isRailExpanded) "Poushe" else "P",
             color = PotFlixRed,
             style = MaterialTheme.typography.titleLarge,
             fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
