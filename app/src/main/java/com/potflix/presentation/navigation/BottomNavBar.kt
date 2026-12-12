@@ -50,7 +50,7 @@ sealed class BottomNavItem(
         Screen.Movies.route,
         com.potflix.R.drawable.ic_nav_movies_hover,
         com.potflix.R.drawable.ic_nav_movies,
-        "Movies"
+        "Movies\nSeries"
     )
     object TvSeries : BottomNavItem(
         Screen.TvSeries.route,
@@ -77,7 +77,6 @@ fun BottomNavBar(navController: NavController) {
     val items = listOf(
         BottomNavItem.Home,
         BottomNavItem.Movies,
-        BottomNavItem.TvSeries,
         BottomNavItem.Watchlist,
         BottomNavItem.Settings
     )
