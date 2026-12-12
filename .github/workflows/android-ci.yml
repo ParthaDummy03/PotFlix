@@ -44,7 +44,6 @@ jobs:
         with:
           api-level: 35
           arch: x86_64
-          profile: Pixel_2
           disable-animations: true
           script: ./gradlew connectedDebugAndroidTest --no-daemon --stacktrace
 
