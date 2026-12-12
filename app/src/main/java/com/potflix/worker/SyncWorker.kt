@@ -227,7 +227,13 @@ class SyncWorker @AssistedInject constructor(
         }
         if (yearFolder.isNotEmpty()) {
             for (year in yearFolder) {
-                val yearEntries = scraper.scrapeDirectory(year.url)
+                val yearKey = DirectoryUrlNormalizer.key(year.url)
+                if (!visitedMovieDirectories.add(yearKey)) continue
+                val yearCount = sourceDirectoryCounts.computeIfAbsent(sourceKey) {
+                    java.util.concurrent.atomic.AtomicInteger()
+                }.incrementAndGet()
+                if (yearCount > directoryLimit) continue
+                val yearEntries = directorySemaphore.withPermit { scraper.scrapeDirectory(year.url) }
                 val movieDirectories = yearEntries.filter {
                     it.isDirectory &&
                         !Regex("(?i)(tv\\s*series|web\\s*series|\\bseries\\b|season\\s*\\d|\\bnatok\\b|\\bserial\\b)")
@@ -442,7 +448,7 @@ class SyncWorker @AssistedInject constructor(
         val scraper = if (serverPreferences.activeServer.value.type == com.potflix.data.local.preferences.ServerType.ALIST) aListScraper else PotFlixScraper
         
         setProgress(workDataOf("progress_msg" to "Fetching $categoryName directory...", "progress_pct" to basePct))
-        val rootEntries = scraper.scrapeDirectory(baseUrl)
+        val rootEntries = directorySemaphore.withPermit { scraper.scrapeDirectory(baseUrl) }
         
         val pctPerYear = (maxPct - basePct) / Math.max(1, yearsToSync.size)
         
@@ -456,7 +462,7 @@ class SyncWorker @AssistedInject constructor(
                 
                 val yearFolder = rootEntries.find { it.isDirectory && it.name.contains("($year)") }
                 if (yearFolder != null) {
-                    val movieFolders = scraper.scrapeDirectory(yearFolder.url)
+                    val movieFolders = directorySemaphore.withPermit { scraper.scrapeDirectory(yearFolder.url) }
                     val liveCount = movieFolders.size
                     val dbCount = movieDao.getCountForCategoryAndYear(categoryName, year)
                     if (liveCount > 0 && liveCount <= dbCount) {
@@ -565,7 +571,7 @@ class SyncWorker @AssistedInject constructor(
                     if (depth > 6 || !visitedMediaDirectories.add(DirectoryUrlNormalizer.key(folderUrl))) {
                         return emptyList()
                     }
-                    val entries = scraper.scrapeDirectory(folderUrl)
+                    val entries = directorySemaphore.withPermit { scraper.scrapeDirectory(folderUrl) }
                     val videos = entries.filter { it.isVideo }
                     if (depth >= 6) return videos
                     val nested = mutableListOf<com.potflix.data.remote.ScrapedEntry>()
@@ -575,7 +581,7 @@ class SyncWorker @AssistedInject constructor(
                     return (videos + nested).distinctBy { it.url }
                 }
 
-                val contents = scraper.scrapeDirectory(mf.url)
+                val contents = directorySemaphore.withPermit { scraper.scrapeDirectory(mf.url) }
                 val nestedVideos = mutableListOf<com.potflix.data.remote.ScrapedEntry>()
                 for (child in contents.filter { it.isDirectory }) {
                     nestedVideos.addAll(collectMedia(child.url, 1))
@@ -668,7 +674,7 @@ class SyncWorker @AssistedInject constructor(
         val scraper = if (serverPreferences.activeServer.value.type == com.potflix.data.local.preferences.ServerType.ALIST) aListScraper else PotFlixScraper
         
         // Root level delta check
-        val rootEntries = scraper.scrapeDirectory(baseUrl)
+        val rootEntries = directorySemaphore.withPermit { scraper.scrapeDirectory(baseUrl) }
         val liveCount = rootEntries.size
         val dbCount = movieDao.getCountForCategory(categoryName)
         if (liveCount > 0 && liveCount <= dbCount) {
@@ -699,7 +705,8 @@ class SyncWorker @AssistedInject constructor(
                     }
                     processSeriesFolder(seriesTitle, folder.url, categoryName)
                 } else if (visitedTvFolders.add(DirectoryUrlNormalizer.key(folder.url))) {
-                    crawl(scraper.scrapeDirectory(folder.url), depth + 1, parentFolderName = folder.name)
+                    val childEntries = directorySemaphore.withPermit { scraper.scrapeDirectory(folder.url) }
+                    crawl(childEntries, depth + 1, parentFolderName = folder.name)
                 }
             }
         }
