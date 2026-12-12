@@ -122,7 +122,17 @@ data class TmdbDetailDto(
     val created_by: List<TmdbCreator>?,
     val release_dates: TmdbReleaseDates?,
     val content_ratings: TmdbContentRatings?,
-    val vote_average: Double?
+    val vote_average: Double?,
+    val images: TmdbImages?
+)
+
+data class TmdbImages(
+    val logos: List<TmdbImageDto>?
+)
+
+data class TmdbImageDto(
+    val file_path: String?,
+    val iso_639_1: String?
 )
 
 data class TmdbGenre(
