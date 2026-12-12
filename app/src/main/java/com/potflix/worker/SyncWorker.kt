@@ -38,6 +38,7 @@ class SyncWorker @AssistedInject constructor(
     private val catalogMutex = Mutex()
     private val visitedMovieDirectories = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val visitedTvDirectories = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private val visitedMixedDirectories = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         try {
@@ -83,10 +84,9 @@ class SyncWorker @AssistedInject constructor(
         data class SourceRoot(val label: String, val url: String, val tv: Boolean = false)
         visitedMovieDirectories.clear()
         visitedTvDirectories.clear()
+        visitedMixedDirectories.clear()
 
         val movieRoots = listOf(
-            SourceRoot("Anime", "http://146.196.48.10/FILE--SERVER/FTP-1/"),
-            SourceRoot("Bangla Movies", "http://146.196.48.10/FILE--SERVER/FTP-2/"),
             SourceRoot("CTG English", "https://ftp.ctgfun.com/English/"),
             SourceRoot("CTG Hindi", "https://ftp.ctgfun.com/Indian/Hindi%20Movies/"),
             SourceRoot("CTG South Indian", "https://ftp.ctgfun.com/Indian/South%20Indian%20Movies/"),
@@ -107,21 +107,23 @@ class SyncWorker @AssistedInject constructor(
         )
 
         val tvRoots = listOf(
-            SourceRoot("Anime Series", "http://146.196.48.10/FILE--SERVER/FTP-1/", true),
-            SourceRoot("Bangla Series", "http://146.196.48.10/FILE--SERVER/FTP-2/", true),
             SourceRoot("TV Series - CTGfun", "https://ftp.ctgfun.com/TV_Series/", true),
             SourceRoot("TV Series - Plus TV Shows", "https://fs.plus.net.bd/Shows/Tv-Shows/", true),
             SourceRoot("TV Series - Plus Indian Web Series", "https://fs.plus.net.bd/Shows/Indian-Web-Series/", true),
             SourceRoot("TV Series - Plus Anime Shows", "https://fs.plus.net.bd/Shows/Anime-Shows/", true)
         )
 
+        val mixedRoots = listOf(
+            SourceRoot("Anime", "http://146.196.48.10/FILE--SERVER/FTP-1/"),
+            SourceRoot("Bangla", "http://146.196.48.10/FILE--SERVER/FTP-2/")
+        )
         val scraper = PotFlixScraper
-        val total = movieRoots.size + tvRoots.size
+        val total = movieRoots.size + tvRoots.size + mixedRoots.size
         val completed = java.util.concurrent.atomic.AtomicInteger(0)
         val semaphore = Semaphore(6)
 
         coroutineScope {
-            (movieRoots + tvRoots).map { root ->
+            (movieRoots + tvRoots + mixedRoots).map { root ->
                 async(Dispatchers.IO) {
                     semaphore.withPermit {
                         val current = completed.get()
@@ -130,8 +132,12 @@ class SyncWorker @AssistedInject constructor(
                             "progress_pct" to (current * 100f / total)
                         ))
                         try {
-                            if (root.tv) crawlTvSource(root.url, root.label, 0, scraper)
-                            else crawlMovieSource(root.url, root.label, 0, scraper)
+                            when (root.label) {
+                                "Anime" -> crawlMixedSource(root.url, "Anime", "Anime Series", 0, scraper)
+                                "Bangla" -> crawlMixedSource(root.url, "Bangla Movies", "Bangla Series", 0, scraper)
+                                else -> if (root.tv) crawlTvSource(root.url, root.label, 0, scraper)
+                                    else crawlMovieSource(root.url, root.label, 0, scraper)
+                            }
                         } catch (e: Exception) {
                             Log.w("SyncWorker", "Source unavailable: ${root.url}", e)
                         } finally {
@@ -249,6 +255,84 @@ class SyncWorker @AssistedInject constructor(
                         depth = depth + 1,
                         scraper = scraper,
                         folderName = child.name
+                    )
+                }
+            }.awaitAll()
+        }
+    }
+
+    private suspend fun crawlMixedSource(
+        url: String,
+        movieCategory: String,
+        tvCategory: String,
+        depth: Int,
+        scraper: com.potflix.data.remote.DirectoryScraper,
+        folderName: String = url.trimEnd('/').substringAfterLast('/').ifBlank { movieCategory },
+        inheritedMode: String? = null
+    ) {
+        if (depth > 6 || !visitedMixedDirectories.add(url)) return
+        val entries = scraper.scrapeDirectory(url)
+        if (entries.isEmpty()) return
+
+        val directories = entries.filter { it.isDirectory }
+        val hasSeasonFolders = directories.any {
+            Regex("(?i)^(season|s)\\s*\\d+").containsMatchIn(it.name)
+        }
+        val videoFiles = entries.filter { it.isVideo }
+        val hasEpisodeFiles = videoFiles.any {
+            Regex("(?i)S\\d{1,2}E\\d{1,2}|\\bE\\d{1,3}\\b|Episode\\s*\\d+").containsMatchIn(it.name)
+        }
+        val explicitTv = Regex("(?i)(tv\\s*series|web\\s*series|\\bseries\\b|season|\\bnatok\\b|\\bserial\\b|\\bdrama\\b)")
+            .containsMatchIn(folderName)
+        val explicitMovie = Regex("(?i)\\b(movie|movies|film|films|cinema)\\b").containsMatchIn(folderName)
+        val hasYear = Regex("\\b(19|20)\\d{2}\\b").containsMatchIn(folderName)
+        val mode = when {
+            explicitTv -> "tv"
+            explicitMovie || (hasYear && inheritedMode != "tv") -> "movie"
+            else -> inheritedMode
+        }
+
+        if (depth > 0 && (hasSeasonFolders || hasEpisodeFiles || (videoFiles.isNotEmpty() && mode == "tv"))) {
+            processSeriesFolder(folderName, url, tvCategory)
+            return
+        }
+
+        if (depth > 0 && videoFiles.isNotEmpty() && mode == "movie") {
+            val parsed = PotFlixScraper.parseMovieName(folderName, url, true)
+            processMovieFolders(
+                listOf(parsed),
+                movieCategory,
+                parsed.year?.toString().orEmpty(),
+                scraper
+            )
+            return
+        }
+
+        if (videoFiles.isNotEmpty() && mode == null) {
+            if (hasEpisodeFiles) processSeriesFolder(folderName, url, tvCategory)
+            else processMovieFiles(videoFiles, movieCategory)
+        }
+
+        if (depth == 6) return
+        coroutineScope {
+            directories.take(150).map { child ->
+                async(Dispatchers.IO) {
+                    val childName = child.name
+                    val childMode = when {
+                        Regex("(?i)(tv\\s*series|web\\s*series|\\bseries\\b|season|\\bnatok\\b|\\bserial\\b|\\bdrama\\b)")
+                            .containsMatchIn(childName) -> "tv"
+                        Regex("(?i)\\b(movie|movies|film|films|cinema)\\b").containsMatchIn(childName) -> "movie"
+                        Regex("\\b(19|20)\\d{2}\\b").containsMatchIn(childName) && mode != "tv" -> "movie"
+                        else -> mode
+                    }
+                    crawlMixedSource(
+                        child.url,
+                        movieCategory,
+                        tvCategory,
+                        depth + 1,
+                        scraper,
+                        childName,
+                        childMode
                     )
                 }
             }.awaitAll()
