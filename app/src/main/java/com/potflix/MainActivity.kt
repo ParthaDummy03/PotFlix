@@ -1,6 +1,7 @@
 package com.potflix
 
 import android.os.Bundle
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.navigation.compose.rememberNavController
 import com.potflix.presentation.navigation.BottomNavBar
 import com.potflix.presentation.navigation.PotFlixNavGraph
@@ -105,7 +107,7 @@ private fun MainActivity.scheduleCatalogSync() {
         periodic
     )
 
-    val prefs = getSharedPreferences("potflix_prefs", MODE_PRIVATE)
+    val prefs = getSharedPreferences("potflix_prefs", android.content.Context.MODE_PRIVATE)
     if (prefs.getLong("last_sync_time", 0L) == 0L &&
         !prefs.getBoolean("initial_sync_enqueued", false)
     ) {
