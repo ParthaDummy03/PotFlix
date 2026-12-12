@@ -200,7 +200,7 @@ fun VlcVideoPlayer(
             Media(libVLC, Uri.parse(currentStreamUrl))
         }
         media.setHWDecoderEnabled(true, false)
-        media.addOption(":freetype-rel-fontsize=" + when (subtitleSize) { "S" -> "14"; "L" -> "22"; else -> "18" })
+        media.addOption(":freetype-rel-fontsize=" + when (subtitleSize) { "S" -> "20"; "L" -> "12"; else -> "16" })
         media.addOption(":freetype-background-opacity=" + when (subtitleBackground) { "None" -> "0"; "Box" -> "255"; else -> "110" })
         media.addOption(":sub-margin=" + when (subtitlePosition) { "Low" -> "12"; "High" -> "72"; else -> "42" })
         
