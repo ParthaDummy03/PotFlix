@@ -131,6 +131,13 @@ class SearchViewModel @Inject constructor(
     private fun performSearch(query: String) {
         searchJob?.cancel()
         searchJob = viewModelScope.launch {
+            if (query.isBlank() && _selectedYear.value == null && _selectedCategory.value == null && _selectedGenre.value == null) {
+                _allResults.value = emptyList()
+                _searchResults.value = emptyList()
+                _years.value = emptyList()
+                _isLoading.value = false
+                return@launch
+            }
             _isLoading.value = true
             try {
                 val combined = coroutineScope {
