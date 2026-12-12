@@ -37,7 +37,7 @@ class TvSeriesViewModel @Inject constructor(
     private var periodicSyncActive = false
 
     private fun updateLoadingForSync() {
-        _isLoading.value = oneTimeSyncActive || periodicSyncActive
+        // Catalog sync runs in the background; it must not block TV content rendering.
     }
 
     private val _isHeroInWatchlist = MutableStateFlow(false)
@@ -168,7 +168,7 @@ class TvSeriesViewModel @Inject constructor(
                 _categoryTv.value = dynamicCategoryMovies
             }
             
-            _isLoading.value = oneTimeSyncActive || periodicSyncActive
+            _isLoading.value = false
         }
     }
 }
