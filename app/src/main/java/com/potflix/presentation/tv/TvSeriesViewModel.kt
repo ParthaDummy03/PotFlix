@@ -33,13 +33,6 @@ class TvSeriesViewModel @Inject constructor(
 
     private val _isLoading = MutableStateFlow(false)
     val isLoading = _isLoading.asStateFlow()
-    private var oneTimeSyncActive = false
-    private var periodicSyncActive = false
-
-    private fun updateLoadingForSync() {
-        // Catalog sync runs in the background; it must not block TV content rendering.
-    }
-
     private val _isHeroInWatchlist = MutableStateFlow(false)
     val isHeroInWatchlist = _isHeroInWatchlist.asStateFlow()
 
@@ -70,8 +63,6 @@ class TvSeriesViewModel @Inject constructor(
                         it.state == androidx.work.WorkInfo.State.ENQUEUED
                 } == true
 
-                oneTimeSyncActive = isActive
-                updateLoadingForSync()
                 if (wasOneTimeSyncing && !isActive) loadData()
                 wasOneTimeSyncing = isActive
             }
@@ -83,8 +74,6 @@ class TvSeriesViewModel @Inject constructor(
                 val isRunning = workInfos?.any {
                     it.state == androidx.work.WorkInfo.State.RUNNING
                 } == true
-                periodicSyncActive = isRunning
-                updateLoadingForSync()
                 if (wasPeriodicSyncing && !isRunning) loadData()
                 wasPeriodicSyncing = isRunning
             }
