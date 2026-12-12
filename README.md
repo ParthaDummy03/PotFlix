@@ -1,147 +1,75 @@
-<div align="center">
+# Poushe
 
-<img src="docs/logo.svg" width="100" height="100" alt="PotFlix Logo" />
+**Poushe** is an Android media streaming application designed to help users discover and watch movies and TV series available from supported network media servers. It brings locally available media into a clean, modern browsing experience, with a focus on BDIX-friendly streaming.
 
-# 🍿 PotFlix Multi-Platform
+## Features
 
-### Stream Movies & TV Shows Across Android, Windows & Linux
-**Blazing-fast streaming, seamless server switching, rich TMDB metadata, and subtitle controls — powered by BDIX & Nagordola CDN.**
+- **Movie and TV browsing** — explore movies and TV-series collections from supported media sources.
+- **Automatic catalog sync** — scan supported servers and keep the local media catalog up to date.
+- **Movie details** — view available metadata such as synopsis, release year, genres, runtime, rating, director, cast and age certification, enriched through [The Movie Database (TMDB)](https://www.themoviedb.org/).
+- **Search and discovery** — find titles in the available catalog.
+- **Watchlist** — keep track of titles you want to watch.
+- **Video playback** — play supported media streams inside the Android app.
+- **Modern Android interface** — a dark, media-focused UI built with Jetpack Compose.
 
-[![Android Latest](https://img.shields.io/badge/Android-v3.0.0-E50914?style=for-the-badge&logo=android&logoColor=white)](https://github.com/ReduanNurLabid/PotFlix/releases/tag/Android.v3.0.0)
-[![Desktop Latest](https://img.shields.io/badge/Desktop-v2.0.0-0078D7?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/ReduanNurLabid/PotFlix/releases/tag/Desktop.v2.0.0)
-[![Linux Ready](https://img.shields.io/badge/Linux-x64-FCC624?style=for-the-badge&logo=linux&logoColor=black)](https://github.com/ReduanNurLabid/PotFlix/releases/tag/Desktop.v2.0.0)
-[![Website](https://img.shields.io/badge/Website-GitHub_Pages-6C5CE7?style=for-the-badge&logo=githubpages&logoColor=white)](https://reduannurlabid.github.io/PotFlix/)
-[![Telegram](https://img.shields.io/badge/Telegram-Community_Chat-2CA5E0?style=for-the-badge&logo=telegram&logoColor=white)](https://t.me/PotFlixx)
-[![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE)
+> **Note:** Available titles, metadata and playback depend on the supported media servers, network/ISP access and the availability of matching TMDB information. Not every title will necessarily have complete metadata.
 
-<br/>
+## Technology
 
-### 🌐 Live Web Portal & Wi-Fi Compatibility Tester
-Check if your Wi-Fi network has active peering with PotFlix BDIX & CDN streaming servers directly in your browser:  
-👉 **[reduannurlabid.github.io/PotFlix](https://reduannurlabid.github.io/PotFlix/)**
+- **Language:** Kotlin
+- **UI:** Jetpack Compose / Material 3
+- **Networking:** Retrofit and OkHttp
+- **HTML parsing:** Jsoup
+- **Media playback:** AndroidX Media3 / ExoPlayer
+- **Metadata:** TMDB API
+- **Local data:** Room
 
----
+## Requirements
 
-## ⚡ 1-Click Direct Downloads
+- Android device running **Android 7.0 (API 24) or later**.
+- Internet or access to a supported local/BDIX network for catalog syncing and streaming.
+- A TMDB API key configured locally if you are building the app and want TMDB metadata lookup.
 
-### 📱 Android (Phones, Tablets & Android TV)
+## Build from source
 
-| Platform / Architecture | Size | Target Devices | Direct Download |
-|:---|:---|:---|:---:|
-| **ARM64 (`arm64-v8a`)** | **~54 MB** | Phones & Tablets (Samsung, Xiaomi, Pixel, OnePlus) | [📥 Download APK](https://github.com/ReduanNurLabid/PotFlix/releases/download/Android.v3.0.0/potflix-arm64-v8a-release.apk) |
-| **ARMv7 (`armeabi-v7a`)** | **~50 MB** | TV Boxes, Fire TV Stick, Mi Box & 32-bit Smart TVs | [📺 Download APK](https://github.com/ReduanNurLabid/PotFlix/releases/download/Android.v3.0.0/potflix-armeabi-v7a-release.apk) |
-| **Universal / x86_64** | **~61 MB** | PC Emulators (BlueStacks, LDPlayer) & Chromebooks | [🌐 Download APK](https://github.com/ReduanNurLabid/PotFlix/releases/download/Android.v3.0.0/potflix-x86_64-release.apk) |
+1. Clone the repository:
 
-<br/>
+   ```bash
+   git clone https://github.com/ParthaDummy03/PotFlix.git
+   cd PotFlix
+   ```
 
-### 🪟 Windows Desktop (10 / 11 64-bit)
+2. Check out the development branch:
 
-| Package Format | Size | Description | Direct Download |
-|:---|:---|:---|:---:|
-| **Windows Setup Installer (`.exe`)** | **~97 MB** | NSIS Installer with Start Menu & Desktop shortcuts | [🪟 Download Setup](https://github.com/ReduanNurLabid/PotFlix/releases/download/Desktop.v2.0.0/PotFlix.Setup.2.0.0.exe) |
-| **Windows Portable (`.exe`)** | **~97 MB** | Zero installation needed • Run straight from USB or desktop | [🚀 Download Portable](https://github.com/ReduanNurLabid/PotFlix/releases/download/Desktop.v2.0.0/PotFlix.2.0.0.exe) |
+   ```bash
+   git checkout Poushe
+   ```
 
-*Note: Desktop streaming requires [VLC Media Player](https://www.videolan.org/vlc/) installed on your computer.*
+3. Configure your local Android SDK and required project properties. Keep API keys and other secrets out of version control.
 
-<br/>
+4. Build the debug APK:
 
-### 🐧 Linux Desktop (x64)
+   **Windows (PowerShell):**
+   ```powershell
+   .\\gradlew.bat assembleDebug
+   ```
 
-| Package Format | Size | Compatibility | Direct Download |
-|:---|:---|:---|:---:|
-| **Tarball Package (`.tar.gz`)** | **~120 MB** | Ubuntu, Debian, Fedora, Arch & openSUSE | [🐧 Download .tar.gz](https://github.com/ReduanNurLabid/PotFlix/releases/download/Desktop.v2.0.0/potflix-desktop-2.0.0.tar.gz) |
-| **Zip Package (`.zip`)** | **~120 MB** | All x64 Linux distributions • Extract & run `./potflix-desktop` | [📦 Download .zip](https://github.com/ReduanNurLabid/PotFlix/releases/download/Desktop.v2.0.0/potflix-desktop-2.0.0.zip) |
+   **macOS / Linux:**
+   ```bash
+   ./gradlew assembleDebug
+   ```
 
-</div>
+5. Find the generated APK under:
 
----
+   ```
+   app/build/outputs/apk/debug/
+   ```
 
-## 🚀 Key Features
+## Project status
 
-| Feature | 📱 Android App | 💻 Desktop (Windows / Linux) |
-|:---|:---:|:---:|
-| **Playback Engine** | Hardware MediaCodec + ExoPlayer | Native VLC Media Player integration |
-| **BDIX & CDN Streaming** | Nagordola CDN + DhakaFlix FTP | Nagordola CDN + DhakaFlix FTP + Local Mirrors |
-| **Subtitle System** | Embedded & Online Subtitles | Full Subtitle Suite: Live offset sync, size presets, local `.srt`/`.vtt`/`.ass` loader |
-| **TMDB Metadata** | High-res posters, backdrops, ratings, synopsis | High-res posters, TMDB rating, synopsis, trailers |
-| **YouTube Trailers** | Seamless in-app player | Cinematic dark overlay trailer player |
-| **Offline Downloads** | Built-in background download manager | Direct stream to VLC caching |
-| **Series / TV Shows** | Season & episode browser | Smart grouping with auto binge-watch playlists |
-| **Watchlist / Favorites** | Cloud synced / Guest storage | Filtered Movies vs. TV Shows segregation |
-| **UI Aesthetics** | Modern Jetpack Compose Dark Mode | Sleek Netflix-inspired Electron dark interface |
+Poushe is under active development. Features, supported media sources and the interface may change as the project evolves.
 
----
+## Credits
 
-## 🌟 Desktop Highlights (v2.0.0)
-
-- **Comprehensive Subtitle Control**:
-  - Live subtitle overlay with high-contrast text and responsive backdrop pill.
-  - Companion subtitle auto-discovery across BDIX FTP & Nagordola CDN servers.
-  - Multi-track selection with origin badges (`AUTO`, `SRT`, `LOCAL`, `EMBED`).
-  - Real-time subtitle timing sync & offset stepper (`-0.5s`, `+0.5s`, `Reset`).
-  - Text sizing controls (`Small`, `Normal`, `Large`, `Huge`).
-  - Local subtitle file picker (`.srt`, `.vtt`, `.ass`).
-- **Official Brand Icon**:
-  - Multi-resolution icon for Windows (`.ico`) and Linux (`.png`) with full taskbar, window frame, and desktop shortcut integration.
-- **Enhanced Watchlist (My List)**:
-  - Smart media categorization isolating TV series and multi-season shows into their dedicated TV Shows section.
-- **Instant VLC Integration**:
-  - Direct shell integration automatically streams 1080p and 4K media directly through VLC Media Player.
-
----
-
-## 📱 Android Highlights (v3.0.0)
-
-- **Architecture Splits**: Up to 75% smaller APK downloads (~50-54 MB) tailored for specific device chipsets.
-- **Hardware Acceleration**: MediaCodec GPU decoding ensures smooth playback without overheating or battery drain.
-- **Guest & Auth Mode**: Immediate guest browsing with optional cloud synchronization for favorites and watch progress.
-- **Download Manager**: Background downloads with pause, resume, and offline playback.
-- **In-App Updater**: Automatic notifications when new versions are published.
-
----
-
-## 🛠️ Building From Source
-
-### Android Build
-```bash
-# Clone repository
-git clone https://github.com/ReduanNurLabid/PotFlix.git
-cd PotFlix
-
-# Build split release APKs
-./gradlew assembleRelease
-# Output APKs will be in: app/build/outputs/apk/release/
-```
-
-### Desktop Build (Windows & Linux)
-```bash
-# From the potflix_windows_ref directory
-cd potflix_windows_ref
-
-# Install dependencies
-npm install
-
-# Run locally in development mode
-npm start
-
-# Build Windows installer & portable binaries
-npm run build:win
-
-# Build Linux tarball & zip archives
-npm run build:linux
-# Output files will be generated in: dist/
-```
-
----
-
-## 🤝 Community & Support
-
-- **Telegram Community**: Join discussion, request movies, or report bugs at [t.me/PotFlixx](https://t.me/PotFlixx).
-- **Issue Tracker**: File bug reports on [GitHub Issues](https://github.com/ReduanNurLabid/PotFlix/issues).
-
----
-
-## 📄 License
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-*Media metadata provided by [The Movie Database (TMDB)](https://www.themoviedb.org/).*
+- Movie and TV metadata is provided by [The Movie Database (TMDB)](https://www.themoviedb.org/). Poushe is not endorsed or certified by TMDB.
+- This project is intended as a media browsing and playback client. Users are responsible for ensuring they have the right to access and stream content from their chosen media sources.
