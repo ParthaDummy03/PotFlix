@@ -9,7 +9,6 @@ sealed class Screen(val route: String) {
     object Settings : Screen("settings")
     object Downloads : Screen("downloads")
     object Watchlist : Screen("watchlist")
-    object Login : Screen("login")
     object CategoryDetail : Screen("category/{categoryId}/{categoryName}?type={type}") {
         fun createRoute(categoryId: String, categoryName: String, type: String = "category"): String {
             val encodedId = android.net.Uri.encode(categoryId)
