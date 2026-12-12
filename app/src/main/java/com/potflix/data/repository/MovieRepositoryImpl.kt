@@ -154,8 +154,7 @@ class MovieRepositoryImpl @Inject constructor(
                 tmdbId = resolvedTmdbId,
                 poster = details.poster_path?.let { "https://image.tmdb.org/t/p/w500$it" } ?: movie.poster,
                 backdrop = details.backdrop_path?.let { "https://image.tmdb.org/t/p/w1280$it" } ?: movie.backdrop,
-                overview = movie.overview?.takeIf { it.isNotBlank() }
-                    ?: movie.overview ?: movie.overview,
+                overview = details.overview?.takeIf { it.isNotBlank() } ?: movie.overview,
                 year = releaseDate?.take(4)?.toIntOrNull() ?: movie.year,
                 releaseDate = releaseDate,
                 runtime = details.runtime ?: details.episode_run_time?.firstOrNull() ?: movie.runtime,
