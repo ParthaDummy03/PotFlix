@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/poushe_dark" />
+    <item
+        android:drawable="@drawable/poushe_icon"
+        android:gravity="center"
+        android:width="168dp"
+        android:height="168dp" />
+</layer-list>
