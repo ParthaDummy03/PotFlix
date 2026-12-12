@@ -98,7 +98,7 @@ interface MovieDao {
     @Query("SELECT url FROM videos WHERE movie_id = :movieId")
     suspend fun getVideoUrlsForMovie(movieId: Long): List<String?>
 
-    @Query("SELECT id FROM movies WHERE title = :title AND year = :year LIMIT 1")
+    @Query("SELECT id FROM movies WHERE title = :title AND COALESCE(year, '') = COALESCE(:year, '') LIMIT 1")
     suspend fun getMovieIdByTitleAndYear(title: String, year: String?): Long?
 
     /**
