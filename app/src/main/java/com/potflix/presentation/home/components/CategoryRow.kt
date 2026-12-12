@@ -3,7 +3,7 @@ package com.potflix.presentation.home.components
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material3.Icon
@@ -74,11 +74,11 @@ fun CategoryRow(
             contentPadding = PaddingValues(horizontal = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            items(
+            itemsIndexed(
                 items = uniqueMovies,
-                key = { it.url },
-                contentType = { "movieCard" }
-            ) { movie ->
+                key = { index, movie -> "${movie.url}#movie-$index" },
+                contentType = { _, _ -> "movieCard" }
+            ) { _, movie ->
                 MovieCard(
                     movie = movie,
                     onClick = { onMovieClick(movie) }
