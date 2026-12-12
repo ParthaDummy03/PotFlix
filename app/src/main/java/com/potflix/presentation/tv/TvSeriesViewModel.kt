@@ -123,7 +123,9 @@ class TvSeriesViewModel @Inject constructor(
                     (it.id.contains("tvshows", ignoreCase = true) ||
                         it.id.contains("series", ignoreCase = true)) &&
                         !it.id.contains("anime", ignoreCase = true) &&
-                        !it.id.contains("animation", ignoreCase = true)
+                        !it.id.contains("animation", ignoreCase = true) &&
+                        !it.name.contains("anime", ignoreCase = true) &&
+                        !it.name.contains("animation", ignoreCase = true)
                 }.sortedBy { it.name }
                 val selectedCategories = tvCategories
                 
