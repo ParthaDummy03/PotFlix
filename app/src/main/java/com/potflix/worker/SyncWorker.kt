@@ -225,7 +225,7 @@ class SyncWorker @AssistedInject constructor(
         if (entries.isEmpty()) return
 
         val yearFolder = entries.filter {
-            it.isDirectory && it.name.matches(Regex("^\\(?((19|20)\\d{2})\\)?$"))
+            it.isDirectory && it.name.matches(Regex("(?i)^(?:year\\s*)?\\(?((19|20)\\d{2})\\)?(?:\\s*(movies?|films?))?$"))
         }
         if (yearFolder.isNotEmpty()) {
             for (year in yearFolder) {
@@ -321,7 +321,9 @@ class SyncWorker @AssistedInject constructor(
         val name = folderName.trim().lowercase()
         return name.matches(Regex("[a-z]")) ||
             name.matches(Regex("\\d{1,2}")) ||
-            Regex("(?i)^(english|hindi|bangla|bengali|foreign language|foreign|international|south indian|tamil|telugu|malayalam|kannada|hollywood|bollywood|anime|asian anime|movies|films|all movies|action|adventure|animation|comedy|crime|documentary|drama|family|fantasy|horror|mystery|romance|sci.?fi|thriller|war|western|dubbed|dual audio|subtitles|1080p|720p|480p)$")
+            name.matches(Regex("(?i)^[a-z]\\s*[-–]\\s*[a-z]$")) ||
+            name.matches(Regex("(?i)^[a-z]\\s+to\\s+[a-z]$")) ||
+            Regex("(?i)^(english|english movies|hindi|hindi movies|bangla|bangla movies|bengali|bengali movies|foreign language|foreign language movies|foreign|international|south indian|south indian movies|tamil|telugu|malayalam|kannada|hollywood|bollywood|anime|anime movies|asian anime|movies|films|all movies|action|adventure|animation|comedy|crime|documentary|drama|family|fantasy|horror|mystery|romance|sci.?fi|thriller|war|western|dubbed|dual audio|subtitles|1080p|720p|480p)$")
                 .matches(name)
     }
 
@@ -651,12 +653,12 @@ class SyncWorker @AssistedInject constructor(
                 suspend fun collectMedia(folderUrl: String, depth: Int): List<com.potflix.data.remote.ScrapedEntry> {
                     val entries = scraper.scrapeDirectory(folderUrl)
                     val videos = entries.filter { it.isVideo }
-                    if (videos.isNotEmpty() || depth >= 6) return videos
+                    if (depth >= 6) return videos
                     val nested = mutableListOf<com.potflix.data.remote.ScrapedEntry>()
                     for (child in entries.filter { it.isDirectory }) {
                         nested.addAll(collectMedia(child.url, depth + 1))
                     }
-                    return nested
+                    return (videos + nested).distinctBy { it.url }
                 }
 
                 val contents = scraper.scrapeDirectory(mf.url)
