@@ -739,9 +739,6 @@ fun VlcVideoPlayer(
                             })
                         }
                     }
-                    TextButton(onClick = { showSubtitleSettings = true }) {
-                        Text("Subtitle Style", color = Color.White)
-                    }
                     IconButton(onClick = { isPlaybackLocked = true; isControlsVisible = false }) {
                         Icon(Icons.Default.Lock, contentDescription = "Lock playback", tint = Color.White)
                     }
@@ -782,6 +779,13 @@ fun VlcVideoPlayer(
                                 onClick = { 
                                     showSpuMenu = false
                                     subtitleLauncher.launch("*/*")
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Subtitle Style & Timing", color = Color.White) },
+                                onClick = {
+                                    showSpuMenu = false
+                                    showSubtitleSettings = true
                                 }
                             )
                         }
