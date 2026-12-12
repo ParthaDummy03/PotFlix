@@ -166,10 +166,13 @@ class SyncWorker @AssistedInject constructor(
         }
 
         val movieFolders = entries.filter { entry ->
-            entry.isDirectory && (
-                Regex(".*\\((19|20)\\d{2}\\).*").matches(entry.name) ||
-                Regex(".*\\b(19|20)\\d{2}\\b.*").matches(entry.name)
-            )
+            entry.isDirectory &&
+                !Regex("(?i)(tv\\s*series|web\\s*series|\\bseries\\b|season\\s*\\d|\\bnatok\\b|\\bserial\\b)")
+                    .containsMatchIn(entry.name) &&
+                (
+                    Regex(".*\\((19|20)\\d{2}\\).*").matches(entry.name) ||
+                    Regex(".*\\b(19|20)\\d{2}\\b.*").matches(entry.name)
+                )
         }
         if (movieFolders.isNotEmpty()) {
             processMovieFolders(movieFolders, category, "", scraper)
