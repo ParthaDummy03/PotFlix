@@ -73,6 +73,7 @@ class PotFlixDatabaseTest {
         val restoredId = database.movieDao.getMovieIdByTitleAndYear("Regression Test Movie", "2024")
         assertNotNull(restoredId)
         assertEquals(movieId, restoredId)
+        assertEquals(1, database.movieDao.getCountForCategory("English Movies"))
         val restoredVideoUrls = database.movieDao.getVideoUrlsForMovie(movieId).filterNotNull()
         assertEquals(listOf("https://example.com/regression/movie.mkv"), restoredVideoUrls)
     }
