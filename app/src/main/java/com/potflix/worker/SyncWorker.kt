@@ -311,8 +311,8 @@ class SyncWorker @AssistedInject constructor(
             Regex("(?i)\\b(hindi|bollywood)\\b").containsMatchIn(name) -> "Hindi Movies"
             Regex("(?i)\\b(south\\s*indian|tamil|telugu|malayalam|kannada)\\b").containsMatchIn(name) -> "South Indian Movies"
             Regex("(?i)\\b(english|hollywood)\\b").containsMatchIn(name) -> "English Movies"
-            Regex("(?i)\\b(foreign|international|korean|japanese|chinese|thai|asian)\\b").containsMatchIn(name) -> "Foreign Language Movies"
             Regex("(?i)\\banime\\b").containsMatchIn(name) -> "Anime Movies"
+            Regex("(?i)\\b(foreign|international|korean|japanese|chinese|thai|asian)\\b").containsMatchIn(name) -> "Foreign Language Movies"
             else -> fallback
         }
     }
@@ -321,7 +321,7 @@ class SyncWorker @AssistedInject constructor(
         val name = folderName.trim().lowercase()
         return name.matches(Regex("[a-z]")) ||
             name.matches(Regex("\\d{1,2}")) ||
-            Regex("(?i)^(english|hindi|bangla|bengali|foreign language|foreign|international|south indian|tamil|telugu|malayalam|kannada|hollywood|bollywood|movies|films|all movies|action|adventure|animation|comedy|crime|documentary|drama|family|fantasy|horror|mystery|romance|sci.?fi|thriller|war|western|dubbed|dual audio|subtitles|1080p|720p|480p)$")
+            Regex("(?i)^(english|hindi|bangla|bengali|foreign language|foreign|international|south indian|tamil|telugu|malayalam|kannada|hollywood|bollywood|anime|asian anime|movies|films|all movies|action|adventure|animation|comedy|crime|documentary|drama|family|fantasy|horror|mystery|romance|sci.?fi|thriller|war|western|dubbed|dual audio|subtitles|1080p|720p|480p)$")
                 .matches(name)
     }
 
