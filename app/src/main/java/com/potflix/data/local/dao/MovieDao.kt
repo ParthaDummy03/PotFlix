@@ -93,6 +93,10 @@ interface MovieDao {
     ): List<MovieWithDetails>
 
     @Transaction
+    @Query("SELECT * FROM movies WHERE title COLLATE NOCASE IN (:titles) GROUP BY title, year")
+    suspend fun searchMoviesByTitles(titles: List<String>): List<MovieWithDetails>
+
+    @Transaction
     @Query("SELECT * FROM movies WHERE id = :movieId LIMIT 1")
     suspend fun getMovieById(movieId: Long): MovieWithDetails?
 
