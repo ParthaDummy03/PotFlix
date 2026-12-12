@@ -162,6 +162,7 @@ fun VlcVideoPlayer(
     var subtitleBackground by remember { mutableStateOf("Shaded") }
     var subtitlePosition by remember { mutableStateOf("Default") }
     var subtitleDelayMs by remember { mutableStateOf(0L) }
+    var loadedStreamUrl by remember { mutableStateOf<String?>(null) }
 
     // Fetch Subtitles
     LaunchedEffect(currentStreamUrl) {
@@ -203,9 +204,11 @@ fun VlcVideoPlayer(
         media.addOption(":freetype-background-opacity=" + when (subtitleBackground) { "None" -> "0"; "Box" -> "255"; else -> "110" })
         media.addOption(":sub-margin=" + when (subtitlePosition) { "Low" -> "12"; "High" -> "72"; else -> "42" })
         
-        if (playbackPosition > 0L && currentStreamUrl == streamUrl) {
-            media.addOption(":start-time=${playbackPosition / 1000}")
-        }
+        val resumeAt = if (loadedStreamUrl == currentStreamUrl) {
+            mediaPlayer.time.coerceAtLeast(0L)
+        } else if (currentStreamUrl == streamUrl) playbackPosition else 0L
+        if (resumeAt > 0L) media.addOption(":start-time=${resumeAt / 1000}")
+        loadedStreamUrl = currentStreamUrl
         
         if (subtitleUrl != null) {
             media.addSlave(org.videolan.libvlc.interfaces.IMedia.Slave(
