@@ -142,7 +142,14 @@ class SearchViewModel @Inject constructor(
             _isLoading.value = true
             try {
                 val combined = coroutineScope {
-                    val titleSearch = async { repository.searchMovies(query).getOrDefault(emptyList()) }
+                    val titleSearch = async {
+                        repository.searchMoviesFiltered(
+                            query,
+                            _selectedYear.value,
+                            _selectedCategory.value,
+                            _selectedGenre.value
+                        ).getOrDefault(emptyList())
+                    }
                     val directorSearch = if (query.length >= 2) {
                         async { repository.searchMoviesByDirector(query).getOrDefault(emptyList()) }
                     } else null
