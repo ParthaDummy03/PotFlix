@@ -1,6 +1,17 @@
 package com.potflix
 
 import android.os.Bundle
+import androidx.compose.runtime.mutableStateOf
+import androidx.work.Constraints
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
+import androidx.work.workDataOf
+import java.util.concurrent.TimeUnit
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
@@ -15,8 +26,18 @@ import dagger.hilt.android.AndroidEntryPoint
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+    private val syncWorkInfo = mutableStateOf<WorkInfo?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        scheduleCatalogSync()
+        WorkManager.getInstance(this)
+            .getWorkInfosByTagLiveData("PousheCatalogSync")
+            .observe(this) { workInfos ->
+                syncWorkInfo.value = workInfos.firstOrNull {
+                    it.state == WorkInfo.State.RUNNING || it.state == WorkInfo.State.ENQUEUED
+                }
+            }
         
         setContent {
             PotFlixTheme {
@@ -42,7 +63,12 @@ class MainActivity : ComponentActivity() {
                 } else {
                     // Mobile Layout: Bottom Nav Bar
                     Scaffold(
-                        bottomBar = { BottomNavBar(navController = navController) }
+                        bottomBar = {
+                            Column {
+                                SyncProgressBanner(syncWorkInfo.value)
+                                BottomNavBar(navController = navController)
+                            }
+                        }
                     ) { innerPadding ->
                         Surface(
                             modifier = Modifier
@@ -58,6 +84,57 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+        }
+    }
+}
+
+
+private fun MainActivity.scheduleCatalogSync() {
+    val workManager = WorkManager.getInstance(this)
+    val network = Constraints.Builder()
+        .setRequiredNetworkType(NetworkType.CONNECTED)
+        .build()
+
+    val periodic = PeriodicWorkRequestBuilder<com.potflix.worker.SyncWorker>(24, TimeUnit.HOURS)
+        .setConstraints(network)
+        .addTag("PousheCatalogSync")
+        .build()
+    workManager.enqueueUniquePeriodicWork(
+        "PoushePeriodicSync",
+        ExistingPeriodicWorkPolicy.KEEP,
+        periodic
+    )
+
+    val prefs = getSharedPreferences("potflix_prefs", MODE_PRIVATE)
+    if (prefs.getLong("last_sync_time", 0L) == 0L &&
+        !prefs.getBoolean("initial_sync_enqueued", false)
+    ) {
+        val initial = OneTimeWorkRequestBuilder<com.potflix.worker.SyncWorker>()
+            .setConstraints(network)
+            .setInputData(workDataOf("isFullSync" to true, "isInitialLoad" to true))
+            .addTag("PousheCatalogSync")
+            .build()
+        workManager.enqueueUniqueWork("ManualSync", ExistingWorkPolicy.KEEP, initial)
+        prefs.edit().putBoolean("initial_sync_enqueued", true).apply()
+    }
+}
+
+@Composable
+private fun SyncProgressBanner(workInfo: WorkInfo?) {
+    if (workInfo == null) return
+    val message = workInfo.progress.getString("progress_msg") ?: "Syncing Poushe catalog..."
+    val progress = workInfo.progress.getFloat("progress_pct", 0f).coerceIn(0f, 100f) / 100f
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.96f)
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+            Text(message, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+            Spacer(modifier = Modifier.height(5.dp))
+            LinearProgressIndicator(
+                progress = progress,
+                modifier = Modifier.fillMaxWidth()
+            )
         }
     }
 }
