@@ -1,6 +1,7 @@
 package com.potflix
 
 import android.os.Bundle
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.work.Constraints
@@ -23,7 +24,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.compose.rememberNavController
 import com.potflix.presentation.navigation.BottomNavBar
 import com.potflix.presentation.navigation.PotFlixNavGraph
-import com.potflix.presentation.theme.PotFlixTheme
+import com.potflix.presentation.theme.PousheTheme
 import dagger.hilt.android.AndroidEntryPoint
 
 @AndroidEntryPoint
@@ -33,6 +34,11 @@ class MainActivity : ComponentActivity() {
     private val periodicSyncWorkInfo = mutableStateOf<WorkInfo?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        val splashScreen = installSplashScreen()
+        splashScreen.setOnExitAnimationListener { splash ->
+            splash.view.animate().alpha(0f).scaleX(1.06f).scaleY(1.06f)
+                .setDuration(360L).withEndAction { splash.remove() }.start()
+        }
         super.onCreate(savedInstanceState)
         scheduleCatalogSync()
         WorkManager.getInstance(this)
@@ -53,7 +59,7 @@ class MainActivity : ComponentActivity() {
             }
 
         setContent {
-            PotFlixTheme {
+            PousheTheme {
                 val navController = rememberNavController()
                 val isTv = remember { com.potflix.util.TvUtils.isTelevision(this@MainActivity) }
                 // Server discovery is managed from Settings > Content Server.
