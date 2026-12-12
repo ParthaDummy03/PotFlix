@@ -148,7 +148,7 @@ fun SettingsScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     SettingsSectionTitle("Developed By")
                     Text(
-                        text = "CHAGOL\\nStudent at East Delta University,\\nDepartment of CSE",
+                        text = "CHAGOL\nStudent at East Delta University,\nDepartment of CSE",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         lineHeight = 22.sp
