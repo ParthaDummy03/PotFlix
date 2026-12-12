@@ -33,6 +33,7 @@ fun SettingsScreen(
     val cacheSize by viewModel.cacheSize.collectAsState()
     val isClearingCache by viewModel.isClearingCache.collectAsState()
     val toastMessage by viewModel.toastMessage.collectAsState()
+    val lastSyncTime by viewModel.lastSyncTime.collectAsState()
     
     val context = LocalContext.current
     var showClearCacheDialog by remember { mutableStateOf(false) }
@@ -105,17 +106,14 @@ fun SettingsScreen(
             }
             
             item {
-                val isSyncing by viewModel.isSyncing.collectAsState()
-                val syncProgress by viewModel.syncProgress.collectAsState()
-                val lastSyncTime by viewModel.lastSyncTime.collectAsState()
-                
-                SettingsClickableItem(
-                    icon = androidx.compose.material.icons.Icons.Default.Done,
-                    title = if (isSyncing) "Syncing Database..." else "Sync Database",
-                    subtitle = if (isSyncing) syncProgress else "Last synced: $lastSyncTime",
-                    onClick = { if (!isSyncing) viewModel.syncDatabase() },
-                    isLoading = isSyncing
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    SettingsSectionTitle("Automatic Catalog Sync")
+                    Text(
+                        text = "Poushe syncs content automatically when online and refreshes the catalog every 24 hours. Last successful sync: $lastSyncTime",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
             
             item {
