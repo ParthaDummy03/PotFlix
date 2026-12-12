@@ -14,6 +14,7 @@ import com.potflix.presentation.home.HomeScreen
 import com.potflix.presentation.player.PlayerActivity
 import com.potflix.presentation.movies.MoviesScreen
 import com.potflix.presentation.tv.TvSeriesScreen
+import com.potflix.presentation.anime.AnimeScreen
 import com.potflix.presentation.search.SearchScreen
 import androidx.compose.foundation.layout.*
 import androidx.compose.ui.Alignment
@@ -46,6 +47,10 @@ fun PotFlixNavGraph(
         
         composable(route = Screen.TvSeries.route) {
             TvSeriesScreen(navController = navController)
+        }
+
+        composable(route = Screen.Anime.route) {
+            AnimeScreen(navController = navController)
         }
         
         composable(route = Screen.Settings.route) {
