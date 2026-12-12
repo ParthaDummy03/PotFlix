@@ -27,7 +27,7 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:theme="@style/Theme.PotFlix">
+            android:theme="@style/Theme.Poushe">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -45,7 +45,7 @@
             android:launchMode="singleTask"
             android:screenOrientation="landscape"
             android:supportsPictureInPicture="true"
-            android:theme="@style/Theme.PotFlix" />
+            android:theme="@style/Theme.Poushe" />
 
         <provider
             android:name="androidx.startup.InitializationProvider"
