@@ -8,6 +8,7 @@ interface MovieRepository {
     suspend fun getSearchYears(): Result<List<String>>
     suspend fun getLatestMovies(categoryId: String, limit: Int = 30): Result<List<Movie>>
     suspend fun searchMovies(query: String): Result<List<Movie>>
+    suspend fun searchMoviesFiltered(query: String, year: String?, category: String?, genre: String?): Result<List<Movie>>
     suspend fun searchMoviesByDirector(query: String): Result<List<Movie>>
     suspend fun getMovieDetails(movie: Movie): Result<Movie>
     suspend fun getSeriesEpisodes(url: String): Result<List<Season>>
