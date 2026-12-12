@@ -53,7 +53,7 @@ fun Top10Row(
         ) {
             itemsIndexed(
                 items = uniqueMovies.take(10),
-                key = { _, movie -> movie.url },
+                key = { index, movie -> "${movie.url}#top10-$index" },
                 contentType = { _, _ -> "top10Item" }
             ) { index, movie ->
                 Top10Item(
