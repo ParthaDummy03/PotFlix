@@ -212,23 +212,17 @@ fun HomeScreen(
                 // Brand Logo + Title
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Image(
-                        painter = painterResource(id = R.drawable.ic_potflix_logo_vector),
-                        contentDescription = "PotFlix Logo",
+                        painter = painterResource(id = R.drawable.poushe_icon),
+                        contentDescription = "Poushe Logo",
                         modifier = Modifier.height(40.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = buildAnnotatedString {
-                            withStyle(style = androidx.compose.ui.text.SpanStyle(color = Color.White)) {
-                                append("POT")
-                            }
-                            withStyle(style = androidx.compose.ui.text.SpanStyle(color = Color(0xFFE50914))) {
-                                append("FLIX")
-                            }
-                        },
+                        text = "Poushe",
+                        color = Color.White,
                         fontSize = 26.sp,
                         fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = 0.5.sp
+                        letterSpacing = 0.2.sp
                     )
                 }
 
