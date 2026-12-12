@@ -9,7 +9,7 @@ object DirectoryUrlNormalizer {
         return runCatching {
             val uri = URI(rawUrl.trim()).normalize()
             val scheme = uri.scheme?.lowercase() ?: return@runCatching fallback
-            val host = uri.host?.lowercase() ?: return@runCatching fallback
+            val host = uri.host?.lowercase()?.removePrefix("www.") ?: return@runCatching fallback
             val port = when {
                 uri.port == -1 -> ""
                 scheme == "http" && uri.port == 80 -> ""
