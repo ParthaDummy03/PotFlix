@@ -133,7 +133,7 @@ private fun MainActivity.scheduleCatalogSync() {
     if (syncIsDue) {
         val initial = OneTimeWorkRequestBuilder<com.potflix.worker.SyncWorker>()
             .setConstraints(network)
-            .setInputData(workDataOf("isFullSync" to true, "isInitialLoad" to true))
+            .setInputData(workDataOf("isFullSync" to true))
             .addTag("PousheCatalogSync")
             .build()
         workManager.enqueueUniqueWork("ManualSync", ExistingWorkPolicy.KEEP, initial)
