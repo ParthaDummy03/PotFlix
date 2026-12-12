@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.Flow
 
 interface MovieRepository {
     suspend fun getCategories(): Result<List<Category>>
+    suspend fun getSearchYears(): Result<List<String>>
     suspend fun getLatestMovies(categoryId: String, limit: Int = 30): Result<List<Movie>>
     suspend fun searchMovies(query: String): Result<List<Movie>>
     suspend fun searchMoviesByDirector(query: String): Result<List<Movie>>
