@@ -615,7 +615,7 @@ class SyncWorker @AssistedInject constructor(
                 } else null
 
                 catalogMutex.withLock {
-                    val movieId = movieDao.getOrInsertMovie(
+                    val movieId = existing ?: movieDao.getOrInsertMovie(
                         com.potflix.data.local.entity.MovieEntity(
                             title = parsedTitle,
                             year = parsedYear,
@@ -744,7 +744,7 @@ class SyncWorker @AssistedInject constructor(
             } else null
 
             catalogMutex.withLock {
-                val movieId = movieDao.getOrInsertMovie(
+                val movieId = existing ?: movieDao.getOrInsertMovie(
                     com.potflix.data.local.entity.MovieEntity(
                         title = title,
                         year = seriesYear,
