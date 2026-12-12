@@ -131,20 +131,6 @@ fun SettingsScreen(
             
             item {
                 Spacer(modifier = Modifier.height(16.dp))
-                SettingsSectionTitle("Updates")
-            }
-            
-            item {
-                SettingsClickableItem(
-                    icon = Icons.Default.Info,
-                    title = "Check for Updates",
-                    subtitle = "Make sure you have the latest version",
-                    onClick = { viewModel.checkForUpdates() }
-                )
-            }
-            
-            item {
-                Spacer(modifier = Modifier.height(16.dp))
                 SettingsSectionTitle("About")
             }
             
@@ -160,8 +146,6 @@ fun SettingsScreen(
         }
     }
 
-    val updateAvailable by viewModel.updateAvailable.collectAsState()
-    
     if (showBdixDialog) {
         AlertDialog(
             onDismissRequest = { showBdixDialog = false },
@@ -294,134 +278,5 @@ fun SettingsScreen(
         )
     }
     
-    updateAvailable?.let { update ->
-        AlertDialog(
-            onDismissRequest = { viewModel.dismissUpdateDialog() },
-            title = { Text("Update Available: v${update.versionName}") },
-            text = { 
-                Column {
-                    Text("A new version of Poushe is available!")
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(update.releaseNotes, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.7f))
-                }
-            },
-            confirmButton = {
-                val context = androidx.compose.ui.platform.LocalContext.current
-                Button(
-                    onClick = {
-                        try {
-                            val downloadUrl = update.getDownloadUrlForDevice()
-                            val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(downloadUrl))
-                            intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                            context.startActivity(intent)
-                        } catch (e: Exception) {
-                            android.widget.Toast.makeText(context, "Could not open browser to download update", android.widget.Toast.LENGTH_SHORT).show()
-                        }
-                        viewModel.dismissUpdateDialog()
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
-                ) {
-                    Text("Download Update", color = Color.White)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { viewModel.dismissUpdateDialog() }) {
-                    Text("Later", color = Color.White)
-                }
-            },
-            containerColor = Color(0xFF1E1E28)
-        )
-    }
-}
 
-@Composable
-fun SettingsSectionTitle(title: String) {
-    Text(
-        text = title.uppercase(),
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.primary,
-        fontWeight = FontWeight.Bold,
-        modifier = Modifier.padding(bottom = 8.dp, start = 8.dp)
-    )
-}
-
-@Composable
-fun SettingsSwitchItem(
-    icon: ImageVector,
-    title: String,
-    subtitle: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(Color(0xFF161622), shape = MaterialTheme.shapes.medium)
-            .clickable { onCheckedChange(!checked) }
-            .padding(16.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = Color.White.copy(alpha = 0.7f),
-            modifier = Modifier.size(24.dp)
-        )
-        Spacer(modifier = Modifier.width(16.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(text = title, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = Color.White)
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(text = subtitle, fontSize = 13.sp, color = Color.White.copy(alpha = 0.6f))
-        }
-        Spacer(modifier = Modifier.width(16.dp))
-        Switch(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = Color.White,
-                checkedTrackColor = MaterialTheme.colorScheme.primary,
-                uncheckedThumbColor = Color.White.copy(alpha = 0.7f),
-                uncheckedTrackColor = Color.White.copy(alpha = 0.2f)
-            )
-        )
-    }
-}
-
-@Composable
-fun SettingsClickableItem(
-    icon: ImageVector,
-    title: String,
-    subtitle: String,
-    onClick: () -> Unit,
-    isLoading: Boolean = false
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(Color(0xFF161622), shape = MaterialTheme.shapes.medium)
-            .clickable(onClick = onClick, enabled = !isLoading)
-            .padding(16.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = Color.White.copy(alpha = 0.7f),
-            modifier = Modifier.size(24.dp)
-        )
-        Spacer(modifier = Modifier.width(16.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(text = title, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = Color.White)
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(text = subtitle, fontSize = 13.sp, color = Color.White.copy(alpha = 0.6f))
-        }
-        if (isLoading) {
-            Spacer(modifier = Modifier.width(16.dp))
-            CircularProgressIndicator(
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(24.dp),
-                strokeWidth = 2.dp
-            )
-        }
-    }
 }
