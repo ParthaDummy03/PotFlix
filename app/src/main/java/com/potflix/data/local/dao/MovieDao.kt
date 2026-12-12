@@ -46,20 +46,6 @@ interface MovieDao {
 
     @Transaction
     @Query("""
-        SELECT * FROM movies 
-        WHERE title LIKE '%' || :query || '%' COLLATE NOCASE 
-        GROUP BY title, year
-        ORDER BY 
-            CASE WHEN title LIKE :query COLLATE NOCASE THEN 0 
-                 WHEN title LIKE :query || '%' COLLATE NOCASE THEN 1 
-                 ELSE 2 END,
-            year DESC 
-        LIMIT 100
-    """)
-    suspend fun searchMovies(query: String): List<MovieWithDetails>
-
-    @Transaction
-    @Query("""
         SELECT m.* FROM movies m
         WHERE (:query = '' OR m.title LIKE '%' || :query || '%' COLLATE NOCASE)
           AND (:year IS NULL OR m.year = :year)
