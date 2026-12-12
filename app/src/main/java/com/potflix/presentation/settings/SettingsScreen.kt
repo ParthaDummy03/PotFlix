@@ -140,7 +140,7 @@ fun SettingsScreen(
                 SettingsClickableItem(
                     icon = Icons.Default.Info,
                     title = "Version",
-                    subtitle = "PotFlix v${com.potflix.BuildConfig.VERSION_NAME}",
+                    subtitle = "Poushe v${com.potflix.BuildConfig.VERSION_NAME}",
                     onClick = {}
                 )
             }
