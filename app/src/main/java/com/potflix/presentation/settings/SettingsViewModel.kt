@@ -110,6 +110,7 @@ class SettingsViewModel @Inject constructor(
         calculateCacheSize()
         fetchLastSyncTime()
         observeWorkManager()
+        observePeriodicSync()
     }
     
     private fun observeWorkManager() {
@@ -143,6 +144,19 @@ class SettingsViewModel @Inject constructor(
             }
     }
     
+    private fun observePeriodicSync() {
+        var wasRunning = false
+        androidx.work.WorkManager.getInstance(application)
+            .getWorkInfosByTagLiveData("PoushePeriodicCatalogSync")
+            .observeForever { workInfos ->
+                val isRunning = workInfos?.any {
+                    it.state == androidx.work.WorkInfo.State.RUNNING
+                } == true
+                if (wasRunning && !isRunning) fetchLastSyncTime()
+                wasRunning = isRunning
+            }
+    }
+
     fun fetchLastSyncTime() {
         val prefs = application.getSharedPreferences("potflix_prefs", Context.MODE_PRIVATE)
         val time = prefs.getLong("last_sync_time", 0L)
