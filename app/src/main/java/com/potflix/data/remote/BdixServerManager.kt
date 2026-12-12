@@ -51,7 +51,7 @@ class BdixServerManager @Inject constructor() {
             val sourceFiles = sourceClient.newCall(listRequest).execute().use { response ->
                 if (!response.isSuccessful) error("BDIX source list returned HTTP ${response.code}")
                 val array = JSONArray(response.body?.string().orEmpty())
-                (0 until array.length()).map { array.getJSONObject(it).getString("url") }
+                (0 until array.length()).map { array.getJSONObject(it).getString("url").trim() }.distinct()
             }
 
             val endpoints = coroutineScope {
@@ -71,9 +71,7 @@ class BdixServerManager @Inject constructor() {
                                     if (parsed.scheme !in listOf("http", "https") || parsed.host.isNullOrBlank()) {
                                         return@mapNotNull null
                                     }
-                                    val normalized = if (parsed.rawQuery == null && parsed.rawFragment == null) {
-                                        url.trimEnd('/') + "/"
-                                    } else url
+                                    val normalized = canonicalizeUrl(url)
                                     val host = parsed.host.removePrefix("www.").lowercase()
                                     if (EXCLUDED_HOSTS.any { host == it || host.endsWith(".$it") }) {
                                         return@mapNotNull null
@@ -91,7 +89,7 @@ class BdixServerManager @Inject constructor() {
                             emptyList()
                         }
                     }
-                }.awaitAll().flatten().distinctBy { it.url }
+                }.awaitAll().flatten().distinctBy { canonicalizeUrl(it.url) }
             }
 
             val sortedCandidates = endpoints.sortedWith(
@@ -219,6 +217,25 @@ class BdixServerManager @Inject constructor() {
             listOf("ctgmovies", "ctg-movies"),
             listOf("ctgfun", "ctg-fun")
         )
+
+        private fun canonicalizeUrl(rawUrl: String): String {
+            return runCatching {
+                val uri = java.net.URI(rawUrl.trim()).normalize()
+                val scheme = uri.scheme.lowercase()
+                val host = uri.host.removePrefix("www.").lowercase()
+                val port = when {
+                    uri.port == -1 -> ""
+                    scheme == "http" && uri.port == 80 -> ""
+                    scheme == "https" && uri.port == 443 -> ""
+                    else -> ":${uri.port}"
+                }
+                var path = uri.rawPath.orEmpty().replace(Regex("/{2,}"), "/")
+                if (path.isBlank()) path = "/"
+                if (!path.endsWith("/")) path += "/"
+                val query = uri.rawQuery?.let { "?$it" }.orEmpty()
+                "$scheme://$host$port$path$query"
+            }.getOrElse { rawUrl.trim().trimEnd('/') + "/" }
+        }
 
         private fun priorityFor(host: String): Int =
             priorities.indexOfFirst { aliases -> aliases.any { host.contains(it.replace(" ", "")) } }
