@@ -1,7 +1,6 @@
 package com.potflix.di
 
 import com.potflix.data.remote.PotFlixApi
-import com.potflix.util.Constants
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
