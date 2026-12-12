@@ -127,6 +127,39 @@ interface MovieDao {
     @Query("SELECT id FROM movies WHERE title = :title AND year = :year LIMIT 1")
     suspend fun getMovieIdByTitleAndYear(title: String, year: String?): Long?
 
+    /**
+     * Atomically returns the existing catalog row or inserts it.
+     * This keeps concurrent sync workers from creating duplicate title/year rows
+     * without changing the existing database schema.
+     */
+    @Transaction
+    suspend fun getOrInsertMovie(movie: MovieEntity): Long {
+        val existingId = getMovieIdByTitleAndYear(movie.title, movie.year)
+        if (existingId != null) return existingId
+        val insertedId = insertMovie(movie)
+        return if (insertedId > 0L) insertedId
+        else getMovieIdByTitleAndYear(movie.title, movie.year) ?: -1L
+    }
+
+    /**
+     * Inserts only video URLs not already attached to this movie.
+     * The read-and-insert sequence runs in one Room transaction.
+     */
+    @Transaction
+    suspend fun insertVideosIfAbsent(movieId: Long, videos: List<com.potflix.data.local.entity.VideoEntity>): Int {
+        if (videos.isEmpty()) return 0
+        val knownUrls = getVideoUrlsForMovie(movieId).filterNotNull().toMutableSet()
+        var insertedCount = 0
+        for (video in videos) {
+            val url = video.url
+            if (!url.isNullOrBlank() && knownUrls.add(url)) {
+                insertVideo(video)
+                insertedCount++
+            }
+        }
+        return insertedCount
+    }
+
     // Categories (Legacy - we can keep this for any dynamic categories they had)
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertCategories(categories: List<CategoryEntity>)
