@@ -29,6 +29,8 @@ import dagger.hilt.android.AndroidEntryPoint
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     private val syncWorkInfo = mutableStateOf<WorkInfo?>(null)
+    private val oneTimeSyncWorkInfo = mutableStateOf<WorkInfo?>(null)
+    private val periodicSyncWorkInfo = mutableStateOf<WorkInfo?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -36,11 +38,20 @@ class MainActivity : ComponentActivity() {
         WorkManager.getInstance(this)
             .getWorkInfosByTagLiveData("PousheCatalogSync")
             .observe(this) { workInfos ->
-                syncWorkInfo.value = workInfos.firstOrNull {
+                oneTimeSyncWorkInfo.value = workInfos.firstOrNull {
                     it.state == WorkInfo.State.RUNNING || it.state == WorkInfo.State.ENQUEUED
                 }
+                syncWorkInfo.value = oneTimeSyncWorkInfo.value ?: periodicSyncWorkInfo.value
             }
-        
+        WorkManager.getInstance(this)
+            .getWorkInfosByTagLiveData("PoushePeriodicCatalogSync")
+            .observe(this) { workInfos ->
+                periodicSyncWorkInfo.value = workInfos.firstOrNull {
+                    it.state == WorkInfo.State.RUNNING
+                }
+                syncWorkInfo.value = oneTimeSyncWorkInfo.value ?: periodicSyncWorkInfo.value
+            }
+
         setContent {
             PotFlixTheme {
                 val navController = rememberNavController()
