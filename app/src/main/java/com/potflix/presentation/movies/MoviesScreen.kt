@@ -105,7 +105,13 @@ fun MoviesScreen(
                                 navController.navigate(Screen.Detail.createRoute(movie))
                             },
                             onSeeAllClick = {
-                                navController.navigate(Screen.CategoryDetail.createRoute(category.id, category.name, "category_movie"))
+                                navController.navigate(
+                                    Screen.CategoryDetail.createRoute(
+                                        category.id,
+                                        category.name,
+                                        if (category.type == "tv") "category_tv" else "category_movie"
+                                    )
+                                )
                             }
                         )
                     }
@@ -152,7 +158,7 @@ fun MoviesScreen(
                         modifier = Modifier.height(40.dp)
                     )
                     Text(
-                        text = "Movies",
+                        text = "Movies & Series",
                         style = MaterialTheme.typography.titleLarge.copy(
                             fontWeight = FontWeight.Bold,
                             fontSize = 22.sp
