@@ -2,10 +2,10 @@ package com.potflix.presentation.theme
 
 import androidx.compose.ui.graphics.Color
 
-val PotFlixRed = Color(0xFFFF003C) // Neon Red
-val PotFlixRedHover = Color(0xFFFF3366)
-val PotFlixPurple = Color(0xFF8A2BE2) // Neon Purple
-val PotFlixPurpleDark = Color(0xFF4B0082)
+val PotFlixRed = Color(0xFFFF3D81) // Poushe magenta
+val PotFlixRedHover = Color(0xFFFF6B8F)
+val PotFlixPurple = Color(0xFF8B5CF6) // Poushe violet
+val PotFlixPurpleDark = Color(0xFF55208A)
 val PotFlixDark = Color(0xFF05050A) // Deeper black
 val PotFlixSecondary = Color(0xFF101018)
 val PotFlixCard = Color(0xFF1A1A2E) // Solid base
@@ -18,5 +18,5 @@ val PotFlixTextPrimary = Color(0xFFF0F0F0)
 val PotFlixTextMuted = Color(0xFF9090A0)
 val PotFlixTextBright = Color(0xFFFFFFFF)
 
-val NeonGradientStart = Color(0xFFFF003C)
-val NeonGradientEnd = Color(0xFF8A2BE2)
+val NeonGradientStart = Color(0xFFFF3D81)
+val NeonGradientEnd = Color(0xFF8B5CF6)
