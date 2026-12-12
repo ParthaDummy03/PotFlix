@@ -150,12 +150,16 @@ class MovieRepositoryImpl @Inject constructor(
                 it.job.equals("Director", ignoreCase = true)
             }?.name ?: details.created_by?.firstOrNull()?.name
 
-            val trailerKey = runCatching {
+            val trailerKey = try {
                 val videos = if (isTv) api.getTvVideos(resolvedTmdbId) else api.getMovieVideos(resolvedTmdbId)
                 videos.results.firstOrNull {
                     it.site.equals("YouTube", ignoreCase = true) && it.type.equals("Trailer", ignoreCase = true)
                 }?.key
-            }.getOrNull()
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
 
             Result.success(movie.copy(
                 tmdbId = resolvedTmdbId,
