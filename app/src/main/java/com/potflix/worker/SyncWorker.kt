@@ -74,8 +74,8 @@ class SyncWorker @AssistedInject constructor(
             Log.d("SyncWorker", "Background sync completed successfully")
             Result.success()
         } catch (e: Exception) {
-            Log.e("SyncWorker", "Sync failed", e)
-            Result.failure()
+            Log.e("SyncWorker", "Sync failed; WorkManager will retry", e)
+            Result.retry()
         }
     }
 
