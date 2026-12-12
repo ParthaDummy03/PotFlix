@@ -2,6 +2,7 @@ package com.potflix.data.remote
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.CancellationException
 import org.jsoup.Jsoup
 import java.net.URL
 
@@ -76,8 +77,10 @@ object PotFlixScraper : DirectoryScraper {
 
             // Deduplicate by URL
             entries.distinctBy { it.url }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            e.printStackTrace()
+            android.util.Log.w("PotFlixScraper", "Directory request failed: $url", e)
             emptyList()
         }
     }
