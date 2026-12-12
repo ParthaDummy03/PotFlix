@@ -406,35 +406,31 @@ class SyncWorker @AssistedInject constructor(
             val pctPerMovie = (maxPct - basePct) / Math.max(1, toProcess.size)
             
             for ((index, item) in toProcess.withIndex()) {
-                val existing = movieDao.getMovieIdByTitleAndYear(item.title, item.year ?: "")
-                if (existing == null) {
-                    val movieId = movieDao.insertMovie(
-                        com.potflix.data.local.entity.MovieEntity(
-                            title = item.title,
-                            year = item.year ?: "",
-                            posterUrl = item.posterUrl,
-                            category = item.category,
-                            region = null,
-                            tmdbId = item.tmdbId,
-                            overview = item.overview,
-                            rating = item.rating?.takeIf { it > 0.0 },
-                            isImdbTop250 = item.category == "IMDB Top 250"
-                        )
+                val movieId = movieDao.getOrInsertMovie(
+                    com.potflix.data.local.entity.MovieEntity(
+                        title = item.title,
+                        year = item.year ?: "",
+                        posterUrl = item.posterUrl,
+                        category = item.category,
+                        region = null,
+                        tmdbId = item.tmdbId,
+                        overview = item.overview,
+                        rating = item.rating?.takeIf { it > 0.0 },
+                        isImdbTop250 = item.category == "IMDB Top 250"
                     )
-                    if (movieId > 0) {
-                        if (item.videos.isNotEmpty()) {
-                            for (v in item.videos) {
-                                movieDao.insertVideo(
-                                    com.potflix.data.local.entity.VideoEntity(
-                                        movieId = movieId,
-                                        quality = v.quality,
-                                        url = v.url,
-                                        fileName = v.name
-                                    )
-                                )
-                            }
+                )
+                if (movieId > 0 && item.videos.isNotEmpty()) {
+                    movieDao.insertVideosIfAbsent(
+                        movieId,
+                        item.videos.map { video ->
+                            com.potflix.data.local.entity.VideoEntity(
+                                movieId = movieId,
+                                quality = video.quality,
+                                url = video.url,
+                                fileName = video.name
+                            )
                         }
-                    }
+                    )
                 }
                 if (index % 10 == 0) {
                     setProgress(workDataOf("progress_msg" to "Importing $categoryName...", "progress_pct" to (basePct + (index * pctPerMovie))))
