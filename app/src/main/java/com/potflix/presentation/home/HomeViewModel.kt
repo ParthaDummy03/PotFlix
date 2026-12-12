@@ -72,7 +72,7 @@ class HomeViewModel @Inject constructor(
         loadHomeData()
         
         androidx.work.WorkManager.getInstance(application)
-            .getWorkInfosForUniqueWorkLiveData("ManualSync")
+            .getWorkInfosByTagLiveData("PousheCatalogSync")
             .observeForever { workInfos ->
                 if (workInfos.isNullOrEmpty()) return@observeForever
                 val workInfo = workInfos[0]
