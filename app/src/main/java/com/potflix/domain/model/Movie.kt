@@ -8,6 +8,7 @@ data class Movie(
     val type: String, // "movie" or "tv"
     val poster: String? = null,
     val backdrop: String? = null,
+    val titleLogo: String? = null,
     val overview: String? = null,
     val rating: Double? = null,
     val releaseDate: String? = null,
