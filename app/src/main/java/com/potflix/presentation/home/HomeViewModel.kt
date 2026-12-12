@@ -65,9 +65,7 @@ class HomeViewModel @Inject constructor(
         val prefs = application.getSharedPreferences("potflix_prefs", android.content.Context.MODE_PRIVATE)
         val lastSync = prefs.getLong("last_sync_time", 0L)
         val currentTime = System.currentTimeMillis()
-        if (currentTime - lastSync > 24 * 60 * 60 * 1000L && lastSync != 0L) {
-            _toastMessage.value = "It's been 24 hours. Consider manually syncing the database in Settings!"
-        }
+        // Catalog refresh is scheduled automatically by WorkManager.
         
         loadHomeData()
         
@@ -75,10 +73,11 @@ class HomeViewModel @Inject constructor(
             .getWorkInfosByTagLiveData("PousheCatalogSync")
             .observeForever { workInfos ->
                 if (workInfos.isNullOrEmpty()) return@observeForever
-                val workInfo = workInfos[0]
-                
-                val currentlySyncing = workInfo.state == androidx.work.WorkInfo.State.RUNNING || 
-                                       workInfo.state == androidx.work.WorkInfo.State.ENQUEUED
+                val activeWork = workInfos.firstOrNull {
+                    it.state == androidx.work.WorkInfo.State.RUNNING ||
+                        it.state == androidx.work.WorkInfo.State.ENQUEUED
+                }
+                val currentlySyncing = activeWork != null
                                        
                 val wasSyncing = isSyncing.value
                 isSyncing.value = currentlySyncing
@@ -87,6 +86,17 @@ class HomeViewModel @Inject constructor(
                     // Sync just finished, reload data
                     loadHomeData()
                 }
+            }
+
+        var wasPeriodicSyncing = false
+        androidx.work.WorkManager.getInstance(application)
+            .getWorkInfosByTagLiveData("PoushePeriodicCatalogSync")
+            .observeForever { workInfos ->
+                val currentlyRunning = workInfos?.any {
+                    it.state == androidx.work.WorkInfo.State.RUNNING
+                } == true
+                if (wasPeriodicSyncing && !currentlyRunning) loadHomeData()
+                wasPeriodicSyncing = currentlyRunning
             }
     }
 
