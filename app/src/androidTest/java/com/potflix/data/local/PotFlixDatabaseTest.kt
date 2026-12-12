@@ -6,6 +6,10 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.potflix.data.local.entity.MovieEntity
 import com.potflix.data.local.entity.VideoEntity
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -83,11 +87,20 @@ class PotFlixDatabaseTest {
             region = "Hindi"
         )
 
-        val firstId = database.movieDao.getOrInsertMovie(movie)
-        val secondId = database.movieDao.getOrInsertMovie(movie.copy(category = "Movies"))
+        val insertedIds = coroutineScope {
+            (0 until 8).map { index ->
+                async(Dispatchers.IO) {
+                    database.movieDao.getOrInsertMovie(
+                        movie.copy(category = if (index % 2 == 0) "Hindi Movies" else "Movies")
+                    )
+                }
+            }.awaitAll()
+        }
+        val firstId = insertedIds.first()
 
-        assertEquals(firstId, secondId)
-        assertEquals(1, database.movieDao.getCountForCategory("Hindi Movies"))
+        assertTrue(insertedIds.all { it == firstId })
+        assertEquals(1, database.movieDao.getCountForCategory("Hindi Movies") +
+            database.movieDao.getCountForCategory("Movies"))
 
         val video = VideoEntity(
             movieId = firstId,
