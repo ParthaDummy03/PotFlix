@@ -36,6 +36,10 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import android.webkit.WebChromeClient
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
 import coil.compose.AsyncImage
@@ -186,14 +190,24 @@ fun DetailScreen(
                             .align(Alignment.BottomStart)
                             .padding(start = 138.dp, end = 18.dp, bottom = 28.dp)
                     ) {
-                        Text(
-                            text = movie?.title ?: "Loading details…",
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = Color.White,
-                            maxLines = 3,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                        )
+                        val titleLogo = movie?.titleLogo
+                        if (!titleLogo.isNullOrBlank()) {
+                            AsyncImage(
+                                model = titleLogo,
+                                contentDescription = movie?.title,
+                                modifier = Modifier.widthIn(max = 220.dp).heightIn(max = 66.dp),
+                                contentScale = ContentScale.Fit
+                            )
+                        } else {
+                            Text(
+                                text = movie?.title ?: "Loading details…",
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color.White,
+                                maxLines = 3,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                            )
+                        }
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
                             text = listOfNotNull(
@@ -232,6 +246,7 @@ fun DetailScreen(
                                             fontWeight = FontWeight.Bold,
                                             fontSize = 14.sp
                                         )
+                                        Text("TMDB", color = Color.White.copy(alpha = 0.58f), fontSize = 9.sp, fontWeight = FontWeight.Bold)
                                     }
                                 }
                             }
@@ -296,6 +311,25 @@ fun DetailScreen(
                         }
                     }
                     
+                    movie?.trailerKey?.takeIf { it.isNotBlank() }?.let { trailerKey ->
+                        Spacer(modifier = Modifier.height(18.dp))
+                        Text(text = "Trailer", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                        Spacer(modifier = Modifier.height(10.dp))
+                        AndroidView(
+                            factory = { viewContext ->
+                                WebView(viewContext).apply {
+                                    settings.javaScriptEnabled = true
+                                    settings.domStorageEnabled = true
+                                    webChromeClient = WebChromeClient()
+                                    webViewClient = WebViewClient()
+                                    loadUrl("https://www.youtube-nocookie.com/embed/$trailerKey?playsinline=1&rel=0")
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth().height(210.dp)
+                                .clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
+                        )
+                    }
+
                     if (!movie?.genres.isNullOrEmpty()) {
                         Spacer(modifier = Modifier.height(12.dp))
                         Text(
