@@ -287,7 +287,7 @@ fun SettingsScreen(
             title = { Text("Update Available: v${update.versionName}") },
             text = { 
                 Column {
-                    Text("A new version of PotFlix is available!")
+                    Text("A new version of Poushe is available!")
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(update.releaseNotes, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.7f))
                 }
