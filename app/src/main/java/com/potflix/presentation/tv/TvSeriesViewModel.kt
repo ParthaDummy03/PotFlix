@@ -33,6 +33,12 @@ class TvSeriesViewModel @Inject constructor(
 
     private val _isLoading = MutableStateFlow(false)
     val isLoading = _isLoading.asStateFlow()
+    private var oneTimeSyncActive = false
+    private var periodicSyncActive = false
+
+    private fun updateLoadingForSync() {
+        _isLoading.value = oneTimeSyncActive || periodicSyncActive
+    }
 
     private val _isHeroInWatchlist = MutableStateFlow(false)
     val isHeroInWatchlist = _isHeroInWatchlist.asStateFlow()
@@ -64,11 +70,9 @@ class TvSeriesViewModel @Inject constructor(
                         it.state == androidx.work.WorkInfo.State.ENQUEUED
                 } == true
 
-                if (isActive) {
-                    _isLoading.value = true
-                } else if (wasOneTimeSyncing) {
-                    loadData()
-                }
+                oneTimeSyncActive = isActive
+                updateLoadingForSync()
+                if (wasOneTimeSyncing && !isActive) loadData()
                 wasOneTimeSyncing = isActive
             }
 
@@ -79,6 +83,8 @@ class TvSeriesViewModel @Inject constructor(
                 val isRunning = workInfos?.any {
                     it.state == androidx.work.WorkInfo.State.RUNNING
                 } == true
+                periodicSyncActive = isRunning
+                updateLoadingForSync()
                 if (wasPeriodicSyncing && !isRunning) loadData()
                 wasPeriodicSyncing = isRunning
             }
@@ -162,7 +168,7 @@ class TvSeriesViewModel @Inject constructor(
                 _categoryTv.value = dynamicCategoryMovies
             }
             
-            _isLoading.value = false
+            _isLoading.value = oneTimeSyncActive || periodicSyncActive
         }
     }
 }
