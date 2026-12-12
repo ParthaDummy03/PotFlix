@@ -134,8 +134,6 @@ interface MovieDao {
         return insertedCount
     }
 
-    // Categories (Legacy - we can keep this for any dynamic categories they had)
-    
     @Query("""
         UPDATE movies
         SET category = CASE
