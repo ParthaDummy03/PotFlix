@@ -209,7 +209,6 @@ class SyncWorker @AssistedInject constructor(
                 // Continue traversing those folders instead of stopping at the year level.
                 val nestedStructuralFolders = yearEntries.filter { entry ->
                     entry.isDirectory &&
-                        entry !in movieDirectories &&
                         !Regex("(?i)(tv\\s*series|web\\s*series|\\bseries\\b|season\\s*\\d|\\bnatok\\b|\\bserial\\b)")
                             .containsMatchIn(entry.name)
                 }
