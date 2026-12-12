@@ -89,26 +89,18 @@ class MoviesViewModel @Inject constructor(
                 val dynamicCategories = mutableListOf<Category>()
                 val dynamicCategoryMovies = mutableMapOf<String, List<Movie>>()
                 
-                // Keep movie rows concise, but include every discovered TV/series category.
-                val tvCategories = dbCategories.filter {
-                    it.id.contains("tvshows", ignoreCase = true) ||
-                        it.id.contains("series", ignoreCase = true)
-                }.sortedBy { it.name }
-
-                val movieCategories = dbCategories.filter { category ->
-                    tvCategories.none { it.id == category.id }
+                // Keep this destination movie-only; Series and Anime have their own tabs.
+                val selectedCategories = dbCategories.filter { category ->
+                    !category.id.contains("tvshows", ignoreCase = true) &&
+                        !category.id.contains("series", ignoreCase = true) &&
+                        !category.id.contains("anime", ignoreCase = true)
                 }.shuffled().take(7)
-
-                val selectedCategories = movieCategories + tvCategories
                 
                 selectedCategories.forEach { category ->
                     repository.getLatestMovies(category.id).onSuccess { moviesInCat ->
                         if (moviesInCat.isNotEmpty()) {
                             val items = moviesInCat.take(15)
-                            dynamicCategories.add(
-                                if (tvCategories.any { it.id == category.id }) category.copy(type = "tv")
-                                else category.copy(type = "movie")
-                            )
+                            dynamicCategories.add(category.copy(type = "movie"))
                             dynamicCategoryMovies[category.id] = items
                             
                             // Lazy fetch TMDB details for the row items
