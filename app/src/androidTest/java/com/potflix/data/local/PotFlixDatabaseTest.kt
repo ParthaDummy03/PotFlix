@@ -109,9 +109,11 @@ class PotFlixDatabaseTest {
             fileName = "episode.mkv"
         )
         val videoInsertCounts = coroutineScope {
-            (0 until 8).map {
+            (0 until 8).map { index ->
                 async(Dispatchers.IO) {
-                    database.movieDao.insertVideosIfAbsent(firstId, listOf(video))
+                    val variant = if (index % 2 == 0) video
+                    else video.copy(url = "https://EXAMPLE.COM:443/duplicate/episode.mkv")
+                    database.movieDao.insertVideosIfAbsent(firstId, listOf(variant))
                 }
             }.awaitAll()
         }
