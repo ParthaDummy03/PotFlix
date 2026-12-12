@@ -5,6 +5,19 @@ import retrofit2.http.GET
 import retrofit2.http.Query
 
 interface TmdbApi {
+    @GET("3/search/person")
+    suspend fun searchPerson(
+        @Query("query") query: String,
+        @Query("language") language: String = "en-US",
+        @Query("page") page: Int = 1
+    ): TmdbPersonSearchResponse
+
+    @GET("3/person/{person_id}/combined_credits")
+    suspend fun getPersonCombinedCredits(
+        @retrofit2.http.Path("person_id") personId: Int,
+        @Query("language") language: String = "en-US"
+    ): TmdbPersonCombinedCreditsResponse
+
     @GET("3/search/multi")
     suspend fun searchMulti(
         @Query("query") query: String,
@@ -76,6 +89,19 @@ interface TmdbApi {
 
 data class TmdbSearchResponse(
     val results: List<TmdbMovieDto>
+)
+
+data class TmdbPersonSearchResponse(val results: List<TmdbPersonDto>)
+data class TmdbPersonDto(val id: Int, val name: String, val known_for_department: String?, val popularity: Double?)
+data class TmdbPersonCombinedCreditsResponse(val crew: List<TmdbPersonCreditDto>?)
+data class TmdbPersonCreditDto(
+    val id: Int,
+    val title: String?,
+    val name: String?,
+    val release_date: String?,
+    val first_air_date: String?,
+    val media_type: String?,
+    val job: String?
 )
 
 data class TmdbMovieDto(
