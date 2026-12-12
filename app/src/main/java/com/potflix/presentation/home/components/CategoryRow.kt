@@ -28,7 +28,8 @@ fun CategoryRow(
     onSeeAllClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    if (movies.isEmpty()) return
+    val uniqueMovies = movies.distinctBy { it.url }
+    if (uniqueMovies.isEmpty()) return
 
     Column(modifier = modifier.padding(vertical = 10.dp)) {
         Row(
@@ -74,7 +75,7 @@ fun CategoryRow(
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             items(
-                items = movies,
+                items = uniqueMovies,
                 key = { it.url },
                 contentType = { "movieCard" }
             ) { movie ->
