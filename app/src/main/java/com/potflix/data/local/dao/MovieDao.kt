@@ -5,7 +5,6 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
-import androidx.room.Update
 import com.potflix.data.local.entity.MovieEntity
 import com.potflix.data.local.entity.MovieWithDetails
 import com.potflix.data.local.entity.GenreEntity
