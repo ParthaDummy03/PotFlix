@@ -81,7 +81,7 @@ class PotFlixDatabaseTest {
     fun catalogInsertAndVideoInsertAreIdempotent() = runBlocking {
         val movie = MovieEntity(
             title = "Duplicate Guard Test",
-            year = "2023",
+            year = null,
             posterUrl = null,
             category = "Hindi Movies",
             region = "Hindi"
@@ -91,7 +91,7 @@ class PotFlixDatabaseTest {
             (0 until 8).map { index ->
                 async(Dispatchers.IO) {
                     database.movieDao.getOrInsertMovie(
-                        movie.copy(category = if (index % 2 == 0) "Hindi Movies" else "Movies")
+                        movie.copy(title = if (index % 2 == 0) "Duplicate Guard Test" else "duplicate guard test", year = "", category = if (index % 2 == 0) "Hindi Movies" else "Movies")
                     )
                 }
             }.awaitAll()
