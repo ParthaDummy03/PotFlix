@@ -18,6 +18,8 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import com.potflix.data.remote.TmdbApi
@@ -34,6 +36,21 @@ class MovieRepositoryImpl @Inject constructor(
 ) : MovieRepository {
 
     private val prefs = context.getSharedPreferences("continue_watching_prefs", Context.MODE_PRIVATE)
+    private val catalogPrefs = context.getSharedPreferences("catalog_migration_prefs", Context.MODE_PRIVATE)
+    private val categoryNormalizationMutex = Mutex()
+    private var categoryNormalizationChecked = false
+
+    private suspend fun ensureLegacyCategoriesNormalized() {
+        categoryNormalizationMutex.withLock {
+            if (!categoryNormalizationChecked) {
+                if (!catalogPrefs.getBoolean("legacy_source_categories_v1", false)) {
+                    movieDao.normalizeLegacySourceCategories()
+                    catalogPrefs.edit().putBoolean("legacy_source_categories_v1", true).apply()
+                }
+                categoryNormalizationChecked = true
+            }
+        }
+    }
     private val gson = Gson()
     private val _watchHistory = MutableStateFlow<List<Movie>>(loadWatchHistory())
 
@@ -57,7 +74,7 @@ class MovieRepositoryImpl @Inject constructor(
 
     override suspend fun getCategories(): Result<List<Category>> {
         return try {
-            movieDao.normalizeLegacySourceCategories()
+            ensureLegacyCategoriesNormalized()
             val distinctNames = movieDao.getDistinctCategories()
             
             // Format "movies-english" into "Movies English"
