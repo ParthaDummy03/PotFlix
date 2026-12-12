@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
@@ -90,11 +91,11 @@ fun TvSeriesScreen(
                 }
 
                 // Category Rows
-                items(
+                itemsIndexed(
                     items = categories,
-                    key = { it.id },
-                    contentType = { "categoryRow" }
-                ) { category ->
+                    key = { index, category -> "${category.id}#${index}" },
+                    contentType = { _, _ -> "categoryRow" }
+                ) { _, category ->
                     val seriesList = categorySeries[category.id] ?: emptyList()
                     if (seriesList.isNotEmpty()) {
                         CategoryRow(
