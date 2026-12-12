@@ -159,8 +159,15 @@ class SyncWorker @AssistedInject constructor(
         if (yearFolder.isNotEmpty()) {
             for (year in yearFolder) {
                 val yearEntries = scraper.scrapeDirectory(year.url)
-                processMovieFolders(yearEntries.filter { it.isDirectory }, category, year.name.filter(Char::isDigit), scraper)
-                processMovieFiles(yearEntries.filter { it.isVideo }, category)
+                val movieDirectories = yearEntries.filter {
+                    it.isDirectory && !Regex("(?i)(tv\\s*series|web\\s*series|\\bseries\\b|season\\s*\\d|\\bnatok\\b|\\bserial\\b)")
+                        .containsMatchIn(it.name)
+                }
+                processMovieFolders(movieDirectories, category, year.name.filter(Char::isDigit), scraper)
+                processMovieFiles(
+                    yearEntries.filter { it.isVideo && !Regex("(?i)S\\d{1,2}E\\d{1,2}|Episode\\s*\\d+").containsMatchIn(it.name) },
+                    category
+                )
             }
             return
         }
