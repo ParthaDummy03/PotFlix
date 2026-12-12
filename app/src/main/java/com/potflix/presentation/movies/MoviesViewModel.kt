@@ -93,7 +93,10 @@ class MoviesViewModel @Inject constructor(
                 val selectedCategories = dbCategories.filter { category ->
                     !category.id.contains("tvshows", ignoreCase = true) &&
                         !category.id.contains("series", ignoreCase = true) &&
-                        !category.id.contains("anime", ignoreCase = true)
+                        !category.id.contains("anime", ignoreCase = true) &&
+                        !category.id.contains("animation", ignoreCase = true) &&
+                        !category.name.contains("anime", ignoreCase = true) &&
+                        !category.name.contains("animation", ignoreCase = true)
                 }.shuffled().take(7)
                 
                 selectedCategories.forEach { category ->
