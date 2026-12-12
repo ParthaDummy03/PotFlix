@@ -105,6 +105,9 @@ interface MovieDao {
     
     @Query("SELECT DISTINCT category FROM movies WHERE category IS NOT NULL AND category != ''")
     suspend fun getDistinctCategories(): List<String>
+
+    @Query("SELECT DISTINCT year FROM movies WHERE year IS NOT NULL AND year != '' ORDER BY year DESC")
+    suspend fun getDistinctYears(): List<String>
     
     @Query("SELECT COUNT(*) FROM movies WHERE category = :category")
     suspend fun getCountForCategory(category: String): Int
