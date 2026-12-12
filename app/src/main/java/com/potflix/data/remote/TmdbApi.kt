@@ -1,5 +1,6 @@
 package com.potflix.data.remote
 
+import com.potflix.data.remote.dto.TmdbVideoResponse
 import retrofit2.http.GET
 import retrofit2.http.Query
 
@@ -123,7 +124,8 @@ data class TmdbDetailDto(
     val release_dates: TmdbReleaseDates?,
     val content_ratings: TmdbContentRatings?,
     val vote_average: Double?,
-    val images: TmdbImages?
+    val images: TmdbImages?,
+    val videos: TmdbVideoResponse?
 )
 
 data class TmdbImages(
