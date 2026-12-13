@@ -573,7 +573,7 @@ class SyncWorker @AssistedInject constructor(
                     val parsedYear = mf.year?.toString()
                         ?: Regex("\\b(19|20)\\d{2}\\b").find(mf.name)?.value
                         ?: defaultYear
-                    if (parsedTitle.isBlank() || parsedTitle.matches(Regex("(19|20)\d{2}"))) return@withPermit
+                    if (parsedTitle.isBlank() || parsedTitle.matches(Regex("(19|20)\\d{2}"))) return@withPermit
                     val folderStartedAt = System.nanoTime()
                     try {
                         val visitedMediaDirectories = HashSet<String>()
