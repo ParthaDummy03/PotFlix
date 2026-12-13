@@ -170,7 +170,7 @@ class SyncWorker @AssistedInject constructor(
                         val moviesBefore = sourceMovieCounts[root.label]?.get() ?: 0
                         Log.i("SyncWorker", "SOURCE_START label=${root.label} url=${root.url}")
                         try {
-                            val timeoutMs = if (root.deepTraversal) 480_000L else 300_000L
+                            val timeoutMs = if (root.deepTraversal) 360_000L else 180_000L
                             val finished = withTimeoutOrNull(timeoutMs) {
                                 if (root.tv) crawlTvSource(root.url, root.category, 0, scraper, sourceKey = root.label)
                                 else crawlMovieSource(root.url, root.category, 0, scraper, sourceKey = root.label, deepTraversal = root.deepTraversal)
