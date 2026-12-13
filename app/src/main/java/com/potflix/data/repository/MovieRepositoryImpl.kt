@@ -23,6 +23,9 @@ import kotlinx.coroutines.sync.withLock
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import com.potflix.data.remote.TmdbApi
+import kotlinx.coroutines.delay
+import java.io.IOException
+import retrofit2.HttpException
 
 @Singleton
 class MovieRepositoryImpl @Inject constructor(
@@ -37,6 +40,25 @@ class MovieRepositoryImpl @Inject constructor(
 
     private val prefs = context.getSharedPreferences("continue_watching_prefs", Context.MODE_PRIVATE)
     private val catalogPrefs = context.getSharedPreferences("catalog_migration_prefs", Context.MODE_PRIVATE)
+    private suspend fun <T> tmdbRequest(block: suspend () -> T): T {
+        var retry = 0
+        while (true) {
+            try {
+                return block()
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (e: HttpException) {
+                if ((e.code() != 429 && e.code() !in 500..599) || retry >= 2) throw e
+                delay(500L shl retry)
+                retry++
+            } catch (e: IOException) {
+                if (retry >= 2) throw e
+                delay(500L shl retry)
+                retry++
+            }
+        }
+    }
+
     private val categoryNormalizationMutex = Mutex()
     private var categoryNormalizationChecked = false
 
@@ -194,9 +216,9 @@ class MovieRepositoryImpl @Inject constructor(
             val isTv = movie.type == "tv"
             val resolvedTmdbId = movie.tmdbId ?: run {
                 val search = if (isTv) {
-                    api.searchTv(movie.title, movie.year?.toString())
+                    tmdbRequest { api.searchTv(movie.title, movie.year?.toString()) }
                 } else {
-                    api.searchMovie(movie.title, movie.year?.toString())
+                    tmdbRequest { api.searchMovie(movie.title, movie.year?.toString()) }
                 }
                 val normalizedTitle = movie.title.lowercase().replace(Regex("[^a-z0-9]"), "")
                 search.results.firstOrNull { result ->
@@ -210,9 +232,9 @@ class MovieRepositoryImpl @Inject constructor(
             } ?: return Result.success(movie)
 
             val details = if (isTv) {
-                api.getTvDetail(resolvedTmdbId)
+                tmdbRequest { api.getTvDetail(resolvedTmdbId) }
             } else {
-                api.getMovieDetail(resolvedTmdbId)
+                tmdbRequest { api.getMovieDetail(resolvedTmdbId) }
             }
             val certification = if (isTv) {
                 details.content_ratings?.results
