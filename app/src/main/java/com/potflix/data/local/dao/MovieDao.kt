@@ -124,6 +124,22 @@ interface MovieDao {
 
     @Query("""
         UPDATE movies
+        SET poster_url = COALESCE(poster_url, :posterUrl),
+            tmdb_id = :tmdbId,
+            overview = :overview,
+            rating = :rating
+        WHERE id = :movieId AND tmdb_id IS NULL
+    """)
+    suspend fun updateMovieMetadata(
+        movieId: Long,
+        posterUrl: String?,
+        tmdbId: Long,
+        overview: String?,
+        rating: Double?
+    ): Int
+
+    @Query("""
+        UPDATE movies
         SET category = CASE
             WHEN lower(category) LIKE '%hindi%' THEN 'Hindi Movies'
             WHEN lower(category) LIKE '%bangla%' OR lower(category) LIKE '%bengali%' OR lower(category) = 'bangla' THEN 'Bangla Movies'
