@@ -43,7 +43,9 @@ class SyncWorker @AssistedInject constructor(
     private val visitedTvDirectories = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val sourceDirectoryCounts = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.atomic.AtomicInteger>()
     private val directorySemaphore = Semaphore(8)
+    private val movieFolderSemaphore = Semaphore(4)
     private val maxDirectoriesPerSource = 900
+    private val sourceMovieCounts = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.atomic.AtomicInteger>()
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         try {
@@ -103,6 +105,7 @@ class SyncWorker @AssistedInject constructor(
         visitedMovieDirectories.clear()
         visitedTvDirectories.clear()
         sourceDirectoryCounts.clear()
+        sourceMovieCounts.clear()
 
         val movieRoots = listOf(
             SourceRoot("CTG English", "https://ftp.ctgfun.com/English/", "English Movies"),
@@ -164,38 +167,30 @@ class SyncWorker @AssistedInject constructor(
                             "progress_msg" to "Scanning ${root.label}...",
                             "progress_pct" to (current * 100f / total)
                         ))
+                        val sourceStartedAt = System.nanoTime()
+                        val directoriesBefore = sourceDirectoryCounts[root.label]?.get() ?: 0
+                        val moviesBefore = sourceMovieCounts[root.label]?.get() ?: 0
+                        Log.i("SyncWorker", "SOURCE_START label=${root.label} url=${root.url}")
                         try {
-                            val timeoutMs = if (root.deepTraversal) 360_000L else 180_000L
+                            val timeoutMs = if (root.deepTraversal) 480_000L else 300_000L
                             val finished = withTimeoutOrNull(timeoutMs) {
-                                if (root.tv) {
-                                    crawlTvSource(root.url, root.category, 0, scraper)
-                                } else {
-                                    crawlMovieSource(
-                                        root.url,
-                                        root.category,
-                                        0,
-                                        scraper,
-                                        sourceKey = root.label,
-                                        deepTraversal = root.deepTraversal
-                                    )
-                                }
+                                if (root.tv) crawlTvSource(root.url, root.category, 0, scraper, sourceKey = root.label)
+                                else crawlMovieSource(root.url, root.category, 0, scraper, sourceKey = root.label, deepTraversal = root.deepTraversal)
                                 true
                             } ?: false
-                            if (!finished) {
-                                Log.w("SyncWorker", "Source timed out after ${timeoutMs / 1000}s: ${root.label}")
-                            } else {
-                                Unit
-                            }
+                            val elapsedMs = (System.nanoTime() - sourceStartedAt) / 1_000_000L
+                            val directories = (sourceDirectoryCounts[root.label]?.get() ?: 0) - directoriesBefore
+                            val movies = (sourceMovieCounts[root.label]?.get() ?: 0) - moviesBefore
+                            if (!finished) Log.w("SyncWorker", "SOURCE_TIMEOUT label=${root.label} elapsedMs=$elapsedMs timeoutMs=$timeoutMs directories=$directories indexedMovies=$movies")
+                            else Log.i("SyncWorker", "SOURCE_FINISH label=${root.label} elapsedMs=$elapsedMs directories=$directories indexedMovies=$movies")
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
-                            Log.w("SyncWorker", "Source unavailable: ${root.url}", e)
+                            val elapsedMs = (System.nanoTime() - sourceStartedAt) / 1_000_000L
+                            Log.w("SyncWorker", "SOURCE_FAILED label=${root.label} elapsedMs=$elapsedMs reason=${e.javaClass.simpleName}: ${e.message}", e)
                         } finally {
                             val done = completed.incrementAndGet()
-                            setProgress(workDataOf(
-                                "progress_msg" to "Scanned $done of $total sources",
-                                "progress_pct" to (done * 100f / total)
-                            ))
+                            setProgress(workDataOf("progress_msg" to "Scanned $done of $total sources", "progress_pct" to (done * 100f / total)))
                         }
                     }
                 }
@@ -240,10 +235,11 @@ class SyncWorker @AssistedInject constructor(
                             .containsMatchIn(it.name) &&
                         !isStructuralMovieFolder(it.name)
                 }
-                processMovieFolders(movieDirectories, resolvedCategory, year.name.filter(Char::isDigit), scraper)
+                processMovieFolders(movieDirectories, resolvedCategory, year.name.filter(Char::isDigit), scraper, sourceKey)
                 processMovieFiles(
                     yearEntries.filter { it.isVideo && !Regex("(?i)S\\d{1,2}E\\d{1,2}|Episode\\s*\\d+").containsMatchIn(it.name) },
-                    resolvedCategory
+                    resolvedCategory,
+                    sourceKey
                 )
 
                 // Year directories can contain nested genre/language/letter folders.
@@ -279,9 +275,9 @@ class SyncWorker @AssistedInject constructor(
                 )
         }
         if (movieFolders.isNotEmpty()) {
-            processMovieFolders(movieFolders, resolvedCategory, "", scraper)
+            processMovieFolders(movieFolders, resolvedCategory, "", scraper, sourceKey)
         }
-        processMovieFiles(entries.filter { it.isVideo }, resolvedCategory)
+        processMovieFiles(entries.filter { it.isVideo }, resolvedCategory, sourceKey)
 
         val ignoredNames = setOf("apps", "games", "software", "tutorials", "streamx", "plex", "live")
         val seriesFolders = entries.filter { entry ->
@@ -498,7 +494,8 @@ class SyncWorker @AssistedInject constructor(
 
     private suspend fun processMovieFiles(
         files: List<com.potflix.data.remote.ScrapedEntry>,
-        categoryName: String
+        categoryName: String,
+        sourceKey: String = categoryName
     ) {
         data class ParsedFile(
             val entry: com.potflix.data.remote.ScrapedEntry,
@@ -524,22 +521,18 @@ class SyncWorker @AssistedInject constructor(
             val year = identity.second
             try {
                 val existing = movieDao.getMovieIdByTitleAndYear(title, year)
-                val tmdbMatch = if (existing == null) {
-                    try { api.searchMovie(title, year).results.firstOrNull() }
-                    catch (e: Exception) { null }
-                } else null
 
                 catalogMutex.withLock {
                     val movieId = existing ?: movieDao.getOrInsertMovie(
                         com.potflix.data.local.entity.MovieEntity(
                             title = title,
                             year = year,
-                            posterUrl = tmdbMatch?.posterPath?.let { "https://image.tmdb.org/t/p/w342" + it },
+                            posterUrl = null,
                             category = categoryName,
                             region = null,
-                            tmdbId = tmdbMatch?.id?.toLong(),
-                            overview = tmdbMatch?.overview,
-                            rating = tmdbMatch?.voteAverage
+                            tmdbId = null,
+                            overview = null,
+                            rating = null
                         )
                     )
                     if (movieId > 0) {
@@ -554,8 +547,11 @@ class SyncWorker @AssistedInject constructor(
                                 )
                             }
                         )
+                        sourceMovieCounts.computeIfAbsent(sourceKey) { java.util.concurrent.atomic.AtomicInteger() }.incrementAndGet()
                     }
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.w("SyncWorker", "Failed to index direct media files for " + title, e)
             }
@@ -566,86 +562,69 @@ class SyncWorker @AssistedInject constructor(
         folders: List<com.potflix.data.remote.ScrapedEntry>,
         categoryName: String,
         defaultYear: String,
-        scraper: com.potflix.data.remote.DirectoryScraper
-    ) {
-        for (mf in folders.filter { it.isDirectory }) {
-            val parsedTitle = (mf.title ?: mf.name).substringBeforeLast(" (").trim()
-                .ifBlank { mf.title ?: mf.name }
-            val parsedYear = mf.year?.toString()
-                ?: Regex("\\b(19|20)\\d{2}\\b").find(mf.name)?.value
-                ?: defaultYear
-            if (parsedTitle.isBlank() || parsedTitle.matches(Regex("(19|20)\\d{2}"))) continue
-
-            try {
-                val visitedMediaDirectories = HashSet<String>()
-                visitedMediaDirectories.add(DirectoryUrlNormalizer.key(mf.url))
-
-                suspend fun collectMedia(folderUrl: String, depth: Int): List<com.potflix.data.remote.ScrapedEntry> {
-                    if (depth > 6 || !visitedMediaDirectories.add(DirectoryUrlNormalizer.key(folderUrl))) {
-                        return emptyList()
-                    }
-                    val entries = directorySemaphore.withPermit { scraper.scrapeDirectory(folderUrl) }
-                    val videos = entries.filter { it.isVideo }
-                    if (depth >= 6) return videos
-                    val nested = mutableListOf<com.potflix.data.remote.ScrapedEntry>()
-                    for (child in entries.filter { it.isDirectory }) {
-                        nested.addAll(collectMedia(child.url, depth + 1))
-                    }
-                    return (videos + nested).distinctBy { it.url }
-                }
-
-                val contents = directorySemaphore.withPermit { scraper.scrapeDirectory(mf.url) }
-                val nestedVideos = mutableListOf<com.potflix.data.remote.ScrapedEntry>()
-                for (child in contents.filter { it.isDirectory }) {
-                    nestedVideos.addAll(collectMedia(child.url, 1))
-                }
-                val allVideos = (contents.filter { it.isVideo } + nestedVideos).distinctBy { it.url }
-                if (allVideos.isEmpty()) continue
-
-                val existing = movieDao.getMovieIdByTitleAndYear(parsedTitle, parsedYear)
-                val tmdbMatch = if (existing == null) {
+        scraper: com.potflix.data.remote.DirectoryScraper,
+        sourceKey: String = categoryName
+    ) = coroutineScope {
+        folders.filter { it.isDirectory }.map { mf ->
+            async(Dispatchers.IO) {
+                movieFolderSemaphore.withPermit {
+                    val parsedTitle = (mf.title ?: mf.name).substringBeforeLast(" (").trim()
+                        .ifBlank { mf.title ?: mf.name }
+                    val parsedYear = mf.year?.toString()
+                        ?: Regex("\b(19|20)\d{2}\b").find(mf.name)?.value
+                        ?: defaultYear
+                    if (parsedTitle.isBlank() || parsedTitle.matches(Regex("(19|20)\d{2}"))) return@withPermit
+                    val folderStartedAt = System.nanoTime()
                     try {
-                        api.searchMovie(parsedTitle, parsedYear).results.firstOrNull()
-                    } catch (e: Exception) {
-                        Log.w("SyncWorker", "TMDB lookup failed for " + parsedTitle, e)
-                        null
-                    }
-                } else null
-
-                catalogMutex.withLock {
-                    val movieId = existing ?: movieDao.getOrInsertMovie(
-                        com.potflix.data.local.entity.MovieEntity(
-                            title = parsedTitle,
-                            year = parsedYear,
-                            posterUrl = contents.find { it.isImage }?.url
-                                ?: tmdbMatch?.posterPath?.let { "https://image.tmdb.org/t/p/w342" + it },
-                            category = categoryName,
-                            region = null,
-                            tmdbId = tmdbMatch?.id?.toLong(),
-                            overview = tmdbMatch?.overview,
-                            rating = tmdbMatch?.voteAverage,
-                            isImdbTop250 = false
-                        )
-                    )
-
-                    if (movieId > 0) {
-                        movieDao.insertVideosIfAbsent(
-                            movieId,
-                            allVideos.map { video ->
-                                com.potflix.data.local.entity.VideoEntity(
-                                    movieId = movieId,
-                                    quality = video.quality ?: mf.quality ?: "720p",
-                                    url = video.url,
-                                    fileName = video.name
+                        val visitedMediaDirectories = HashSet<String>()
+                        visitedMediaDirectories.add(DirectoryUrlNormalizer.key(mf.url))
+                        suspend fun collectMedia(folderUrl: String, depth: Int): List<com.potflix.data.remote.ScrapedEntry> {
+                            if (depth > 6 || !visitedMediaDirectories.add(DirectoryUrlNormalizer.key(folderUrl))) return emptyList()
+                            val entries = directorySemaphore.withPermit { scraper.scrapeDirectory(folderUrl) }
+                            val videos = entries.filter { it.isVideo }
+                            if (depth >= 6) return videos
+                            val nested = mutableListOf<com.potflix.data.remote.ScrapedEntry>()
+                            for (child in entries.filter { it.isDirectory }) nested.addAll(collectMedia(child.url, depth + 1))
+                            return (videos + nested).distinctBy { it.url }
+                        }
+                        val contents = directorySemaphore.withPermit { scraper.scrapeDirectory(mf.url) }
+                        val nestedVideos = mutableListOf<com.potflix.data.remote.ScrapedEntry>()
+                        for (child in contents.filter { it.isDirectory }) nestedVideos.addAll(collectMedia(child.url, 1))
+                        val allVideos = (contents.filter { it.isVideo } + nestedVideos).distinctBy { it.url }
+                        if (allVideos.isEmpty()) return@withPermit
+                        // Index local catalog first. TMDB metadata is loaded lazily by movie details.
+                        val existing = movieDao.getMovieIdByTitleAndYear(parsedTitle, parsedYear)
+                        catalogMutex.withLock {
+                            val movieId = existing ?: movieDao.getOrInsertMovie(
+                                com.potflix.data.local.entity.MovieEntity(
+                                    title = parsedTitle, year = parsedYear,
+                                    posterUrl = contents.find { it.isImage }?.url,
+                                    category = categoryName, region = null,
+                                    tmdbId = null, overview = null, rating = null,
+                                    isImdbTop250 = false
                                 )
+                            )
+                            if (movieId > 0) {
+                                movieDao.insertVideosIfAbsent(movieId, allVideos.map { video ->
+                                    com.potflix.data.local.entity.VideoEntity(
+                                        movieId = movieId,
+                                        quality = video.quality ?: mf.quality ?: "720p",
+                                        url = video.url, fileName = video.name
+                                    )
+                                })
+                                sourceMovieCounts.computeIfAbsent(sourceKey) { java.util.concurrent.atomic.AtomicInteger() }.incrementAndGet()
                             }
-                        )
+                        }
+                        val elapsedMs = (System.nanoTime() - folderStartedAt) / 1_000_000L
+                        Log.v("SyncWorker", "MOVIE_FOLDER_INDEXED source=${sourceKey} title=${parsedTitle} year=${parsedYear} videos=${allVideos.size} elapsedMs=${elapsedMs}")
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Log.e("SyncWorker", "Failed to process movie source=${sourceKey} folder=${mf.url}", e)
                     }
                 }
-            } catch (e: Exception) {
-                Log.e("SyncWorker", "Failed to process movie " + mf.url, e)
             }
-        }
+        }.awaitAll()
     }
 
     private suspend fun syncTvSeries(categoryName: String, baseUrl: String) {
