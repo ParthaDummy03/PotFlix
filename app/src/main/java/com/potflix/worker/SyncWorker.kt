@@ -333,10 +333,11 @@ class SyncWorker @AssistedInject constructor(
         category: String,
         depth: Int,
         scraper: com.potflix.data.remote.DirectoryScraper,
-        folderName: String = url.trimEnd('/').substringAfterLast('/').ifBlank { category }
+        folderName: String = url.trimEnd('/').substringAfterLast('/').ifBlank { category },
+        sourceKey: String = category
     ) {
         if (depth > 8 || !visitedTvDirectories.add("$category|${DirectoryUrlNormalizer.key(url)}")) return
-        val count = sourceDirectoryCounts.computeIfAbsent(category) { java.util.concurrent.atomic.AtomicInteger() }.incrementAndGet()
+        val count = sourceDirectoryCounts.computeIfAbsent(sourceKey) { java.util.concurrent.atomic.AtomicInteger() }.incrementAndGet()
         if (count > maxDirectoriesPerSource) return
 
         val entries = directorySemaphore.withPermit { scraper.scrapeDirectory(url) }
@@ -356,7 +357,7 @@ class SyncWorker @AssistedInject constructor(
         val looksLikeMovieFolder = Regex("(?i).*\\b(19|20)\\d{2}\\b.*").matches(folderName) &&
             !Regex("(?i)(tv\\s*series|web\\s*series|season)").containsMatchIn(folderName)
         if (depth > 0 && (hasSeasonFolders || hasDirectEpisodes) && !looksLikeMovieFolder) {
-            processSeriesFolder(folderName, url, category)
+            processSeriesFolder(folderName, url, category, sourceKey)
             Log.d("SyncWorker", "Indexed TV show candidate: $folderName ($url)")
             return
         }
@@ -371,7 +372,8 @@ class SyncWorker @AssistedInject constructor(
                         category = category,
                         depth = depth + 1,
                         scraper = scraper,
-                        folderName = child.name
+                        folderName = child.name,
+                        sourceKey = sourceKey
                     )
                 }
             }.awaitAll()
@@ -571,7 +573,7 @@ class SyncWorker @AssistedInject constructor(
                     val parsedTitle = (mf.title ?: mf.name).substringBeforeLast(" (").trim()
                         .ifBlank { mf.title ?: mf.name }
                     val parsedYear = mf.year?.toString()
-                        ?: Regex("\b(19|20)\d{2}\b").find(mf.name)?.value
+                        ?: Regex("\\b(19|20)\\d{2}\\b").find(mf.name)?.value
                         ?: defaultYear
                     if (parsedTitle.isBlank() || parsedTitle.matches(Regex("(19|20)\d{2}"))) return@withPermit
                     val folderStartedAt = System.nanoTime()
@@ -705,32 +707,23 @@ class SyncWorker @AssistedInject constructor(
         crawl(rootEntries, 0)
     }
 
-    private suspend fun processSeriesFolder(seriesTitleRaw: String, folderUrl: String, categoryName: String) {
+    private suspend fun processSeriesFolder(seriesTitleRaw: String, folderUrl: String, categoryName: String, sourceKey: String = categoryName) {
         val title = seriesTitleRaw.substringBefore("(").trim().ifBlank { seriesTitleRaw }
         val seriesYear = Regex("\\b(19|20)\\d{2}\\b").find(seriesTitleRaw)?.value ?: ""
         if (title.isBlank()) return
         try {
             val existing = movieDao.getMovieIdByTitleAndYear(title, seriesYear)
-            val tmdbMatch = if (existing == null) {
-                try {
-                    api.searchTv(title, null).results.firstOrNull()
-                } catch (e: Exception) {
-                    Log.w("SyncWorker", "TV metadata lookup failed for " + title, e)
-                    null
-                }
-            } else null
-
             catalogMutex.withLock {
                 val movieId = existing ?: movieDao.getOrInsertMovie(
                     com.potflix.data.local.entity.MovieEntity(
                         title = title,
                         year = seriesYear,
-                        posterUrl = tmdbMatch?.posterPath?.let { "https://image.tmdb.org/t/p/w342" + it },
+                        posterUrl = null,
                         category = categoryName,
                         region = "English",
-                        tmdbId = tmdbMatch?.id?.toLong(),
-                        overview = tmdbMatch?.overview,
-                        rating = tmdbMatch?.voteAverage
+                        tmdbId = null,
+                        overview = null,
+                        rating = null
                     )
                 )
                 if (movieId > 0) {
@@ -745,8 +738,11 @@ class SyncWorker @AssistedInject constructor(
                             )
                         )
                     )
+                    sourceMovieCounts.computeIfAbsent(sourceKey) { java.util.concurrent.atomic.AtomicInteger() }.incrementAndGet()
                 }
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.e("SyncWorker", "Failed to process series " + title, e)
         }
