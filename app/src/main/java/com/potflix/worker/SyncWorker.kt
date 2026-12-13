@@ -5,7 +5,6 @@ import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.potflix.data.local.dao.MovieDao
-import com.potflix.data.remote.PotFlixApi
 import com.potflix.data.remote.PotFlixScraper
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
@@ -33,7 +32,6 @@ class SyncWorker @AssistedInject constructor(
     @Assisted context: Context,
     @Assisted workerParams: WorkerParameters,
     private val movieDao: MovieDao,
-    private val api: PotFlixApi,
     private val serverPreferences: com.potflix.data.local.preferences.ServerPreferences,
     private val aListScraper: com.potflix.data.remote.AListScraper
 ) : CoroutineWorker(context, workerParams) {
