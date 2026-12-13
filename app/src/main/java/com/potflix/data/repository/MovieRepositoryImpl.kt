@@ -49,11 +49,11 @@ class MovieRepositoryImpl @Inject constructor(
                 throw cancelled
             } catch (e: HttpException) {
                 if ((e.code() != 429 && e.code() !in 500..599) || retry >= 2) throw e
-                delay(500L shl retry)
+                delay(500L * (1 shl retry))
                 retry++
             } catch (e: IOException) {
                 if (retry >= 2) throw e
-                delay(500L shl retry)
+                delay(500L * (1 shl retry))
                 retry++
             }
         }
