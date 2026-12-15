@@ -35,7 +35,7 @@ fun AnimeScreen(
     val isLoading by viewModel.isLoading.collectAsState()
 
     Box(
-        modifier = Modifier.fillMaxSize().background(Color(0xFF0A0A0A))
+        modifier = Modifier.fillMaxSize().background(Color.Transparent)
     ) {
         if (isLoading && categories.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -89,7 +89,7 @@ fun AnimeScreen(
                 .fillMaxWidth()
                 .background(
                     Brush.verticalGradient(
-                        listOf(Color.Black.copy(alpha = 0.96f), Color.Black.copy(alpha = 0.72f), Color.Transparent)
+                        listOf(Color(0xE6252C3C), Color(0x99252C3C), Color.Transparent)
                     )
                 )
                 .statusBarsPadding()
