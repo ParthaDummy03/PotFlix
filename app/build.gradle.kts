@@ -36,8 +36,8 @@ android {
         applicationId = "com.potflix"
         minSdk = 24
         targetSdk = 35
-        versionCode = 212
-        versionName = "2.1.2"
+        versionCode = (project.findProperty("versionCode") as String?)?.toIntOrNull() ?: 212
+        versionName = (project.findProperty("versionName") as String?) ?: "2.1.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -101,6 +101,16 @@ android {
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        }
+    }
+}
+
+tasks.configureEach {
+    if (name.startsWith("assemble") && name.endsWith("Release")) {
+        doFirst {
+            check(hasReleaseSigning) {
+                "Release APKs must be signed with the production keystore. Configure RELEASE_STORE_FILE, RELEASE_STORE_PASSWORD, RELEASE_KEY_ALIAS and RELEASE_KEY_PASSWORD."
+            }
         }
     }
 }
