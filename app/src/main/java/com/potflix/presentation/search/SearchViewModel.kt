@@ -60,6 +60,12 @@ class SearchViewModel @Inject constructor(
     private val _selectedGenre = MutableStateFlow<String?>(null)
     val selectedGenre = _selectedGenre.asStateFlow()
 
+    private val fallbackGenres = listOf(
+        "Action", "Adventure", "Animation", "Comedy", "Crime", "Documentary",
+        "Drama", "Family", "Fantasy", "History", "Horror", "Music",
+        "Mystery", "Romance", "Science Fiction", "Thriller", "War", "Western"
+    ).mapIndexed { index, name -> Genre(id = -(index + 1L), name = name) }
+
     private var searchJob: Job? = null
 
     init {
@@ -70,7 +76,7 @@ class SearchViewModel @Inject constructor(
             repository.getCategories().onSuccess { _categories.value = it }
         }
         viewModelScope.launch {
-            repository.getGenres().onSuccess { _genres.value = it }
+            repository.getGenres().onSuccess { _genres.value = it.ifEmpty { fallbackGenres } }
         }
         viewModelScope.launch {
             repository.getSearchYears().onSuccess { _years.value = it }
