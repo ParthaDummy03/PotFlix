@@ -306,7 +306,7 @@ class SettingsViewModel @Inject constructor(
 
             // 1. Try querying GitHub Releases API for the latest published release
             try {
-                val ghUrl = "https://api.github.com/repos/ParthaDummy03/PotFlix/releases/latest"
+                val ghUrl = "https://api.github.com/repos/ParthaDummy03/Poushe/releases/latest"
                 val ghRequest = okhttp3.Request.Builder()
                     .url(ghUrl)
                     .header("Accept", "application/vnd.github.v3+json")
@@ -348,7 +348,7 @@ class SettingsViewModel @Inject constructor(
                             }
 
                             val resolvedApkUrl = arm64Url ?: armV7Url ?: universalUrl ?: defaultApkUrl
-                                ?: "https://github.com/ParthaDummy03/PotFlix/releases/latest"
+                                ?: "https://github.com/ParthaDummy03/Poushe/releases/latest"
 
                             val update = AppUpdate(
                                 versionCode = parseVersionCode(tagName),
@@ -373,7 +373,7 @@ class SettingsViewModel @Inject constructor(
 
             // 2. Fallback to update.json (checking android branch then main)
             val updateUrls = listOf(
-                "https://raw.githubusercontent.com/ParthaDummy03/PotFlix/Poushe/update.json"
+                "https://raw.githubusercontent.com/ParthaDummy03/Poushe/Poushe/update.json"
             )
 
             for (updateUrl in updateUrls) {
