@@ -15,11 +15,17 @@ class AppUpdateReceiver : BroadcastReceiver() {
         val downloadId = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L)
         if (downloadId < 0L) return
 
+        val preferences = context.getSharedPreferences("poushe_update_prefs", Context.MODE_PRIVATE)
+        val expectedDownloadId = preferences.getLong("pending_update_download_id", -1L)
+        if (downloadId != expectedDownloadId) return
+
         val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
         val apkUri: Uri = manager.getUriForDownloadedFile(downloadId) ?: run {
+            preferences.edit().remove("pending_update_download_id").apply()
             Toast.makeText(context, "Poushe update download failed.", Toast.LENGTH_LONG).show()
             return
         }
+        preferences.edit().remove("pending_update_download_id").apply()
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
             !context.packageManager.canRequestPackageInstalls()
