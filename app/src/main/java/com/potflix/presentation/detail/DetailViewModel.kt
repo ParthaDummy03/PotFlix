@@ -235,6 +235,19 @@ class DetailViewModel @Inject constructor(
             android.widget.Toast.makeText(context, "Download started: $title", android.widget.Toast.LENGTH_SHORT).show()
         }
     }
+    private fun sourceQualityRank(url: String): Int {
+        val path = runCatching { java.net.URLDecoder.decode(java.net.URI(url).path, "UTF-8") }
+            .getOrDefault(url)
+            .lowercase()
+        return when {
+            Regex("(?i)(2160p|4k|uhd)").containsMatchIn(path) -> 4
+            Regex("(?i)1080p|full.?hd").containsMatchIn(path) -> 3
+            Regex("(?i)720p|hd").containsMatchIn(path) -> 2
+            Regex("(?i)480p|sd").containsMatchIn(path) -> 1
+            else -> 0
+        }
+    }
+
     private suspend fun rankSourceUrls(urls: List<String>): List<String> = withContext(Dispatchers.IO) {
         coroutineScope {
             urls.distinct().map { sourceUrl ->
@@ -251,9 +264,11 @@ class DetailViewModel @Inject constructor(
                         connection.disconnect()
                         elapsed
                     }.getOrDefault(Long.MAX_VALUE)
-                    sourceUrl to latency
+                    Triple(sourceUrl, sourceQualityRank(sourceUrl), latency)
                 }
-            }.awaitAll().sortedBy { it.second }.map { it.first }
+            }.awaitAll()
+                .sortedWith(compareByDescending<Triple<String, Int, Long>> { it.second }.thenBy { it.third })
+                .map { it.first }
         }
     }
 
