@@ -55,6 +55,8 @@ class SyncWorker @AssistedInject constructor(
     private val sourceDirectoryCounts = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.atomic.AtomicInteger>()
     private val directorySemaphore = Semaphore(8)
     private val tvHostGates = java.util.concurrent.ConcurrentHashMap<String, Semaphore>()
+    private val tvDirectoryCache = java.util.concurrent.ConcurrentHashMap<String, List<com.potflix.data.remote.ScrapedEntry>>()
+    private val tvDirectoryLocks = java.util.concurrent.ConcurrentHashMap<String, Mutex>()
     private val movieFolderSemaphore = Semaphore(4)
 
     private fun tvHostGate(url: String): Semaphore {
@@ -67,28 +69,39 @@ class SyncWorker @AssistedInject constructor(
         url: String,
         sourceKey: String
     ): List<com.potflix.data.remote.ScrapedEntry> {
-        val backoffMs = longArrayOf(0L, 700L, 2000L)
-        for (index in backoffMs.indices) {
-            if (backoffMs[index] > 0L) kotlinx.coroutines.delay(backoffMs[index])
-            val startedAt = System.nanoTime()
-            val entries = tvHostGate(url).withPermit {
-                directorySemaphore.withPermit { scraper.scrapeDirectory(url) }
-            }
-            val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000L
-            if (entries.isNotEmpty()) {
-                if (index > 0) {
-                    Log.i("SyncWorker", "TV_DIR_RECOVERED source=$sourceKey attempt=${index + 1} entries=${entries.size} elapsedMs=$elapsedMs url=$url")
-                }
-                return entries
-            }
-            Log.w(
-                "SyncWorker",
-                "TV_DIR_RETRY source=$sourceKey attempt=${index + 1}/${backoffMs.size} elapsedMs=$elapsedMs url=$url"
-            )
+        val cacheKey = DirectoryUrlNormalizer.key(url)
+        tvDirectoryCache[cacheKey]?.let {
+            Log.d("SyncWorker", "TV_DIR_CACHE_HIT source=$sourceKey url=$url")
+            return it
         }
-        Log.e("SyncWorker", "TV_DIR_FAILED source=$sourceKey attempts=${backoffMs.size} url=$url")
-        return emptyList()
+        return tvDirectoryLocks.computeIfAbsent(cacheKey) { Mutex() }.withLock {
+            tvDirectoryCache[cacheKey]?.let {
+                Log.d("SyncWorker", "TV_DIR_CACHE_HIT source=$sourceKey url=$url")
+                return@withLock it
+            }
+            val backoffMs = longArrayOf(0L, 700L, 2000L)
+            for (index in backoffMs.indices) {
+                if (backoffMs[index] > 0L) kotlinx.coroutines.delay(backoffMs[index])
+                val startedAt = System.nanoTime()
+                val entries = tvHostGate(url).withPermit {
+                    directorySemaphore.withPermit { scraper.scrapeDirectory(url) }
+                }
+                val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000L
+                if (entries.isNotEmpty()) {
+                    tvDirectoryCache[cacheKey] = entries
+                    if (index > 0) {
+                        Log.i("SyncWorker", "TV_DIR_RECOVERED source=$sourceKey attempt=${index + 1} entries=${entries.size} elapsedMs=$elapsedMs url=$url")
+                    }
+                    return@withLock entries
+                }
+                Log.w("SyncWorker", "TV_DIR_RETRY source=$sourceKey attempt=${index + 1}/${backoffMs.size} elapsedMs=$elapsedMs url=$url")
+            }
+            Log.e("SyncWorker", "TV_DIR_FAILED source=$sourceKey attempts=${backoffMs.size} url=$url")
+            tvDirectoryCache[cacheKey] = emptyList()
+            emptyList()
+        }
     }
+
     private val maxDirectoriesPerSource = 900
     private val sourceMovieCounts = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.atomic.AtomicInteger>()
 
@@ -149,6 +162,8 @@ class SyncWorker @AssistedInject constructor(
         )
         visitedMovieDirectories.clear()
         visitedTvDirectories.clear()
+        tvDirectoryCache.clear()
+        tvDirectoryLocks.clear()
         sourceDirectoryCounts.clear()
         sourceMovieCounts.clear()
 
