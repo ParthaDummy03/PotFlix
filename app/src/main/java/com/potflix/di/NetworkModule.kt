@@ -8,6 +8,7 @@ import dagger.hilt.components.SingletonComponent
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
+import java.io.IOException
 import java.util.concurrent.TimeUnit
 import javax.inject.Singleton
 
@@ -21,15 +22,20 @@ object NetworkModule {
         return OkHttpClient.Builder()
             .addInterceptor { chain ->
                 val original = chain.request()
+                val apiKey = com.potflix.BuildConfig.TMDB_API_KEY.trim()
+                if (apiKey.isBlank()) {
+                    throw IOException("TMDB_API_KEY is missing. Add TMDB_API_KEY to local.properties or configure the GitHub Actions secret.")
+                }
                 val originalHttpUrl = original.url
                 val url = originalHttpUrl.newBuilder()
-                    .addQueryParameter("api_key", com.potflix.BuildConfig.TMDB_API_KEY)
+                    .setQueryParameter("api_key", apiKey)
                     .build()
                 val requestBuilder = original.newBuilder().url(url)
                 chain.proceed(requestBuilder.build())
             }
             .addInterceptor(HttpLoggingInterceptor().apply {
-                level = HttpLoggingInterceptor.Level.BODY
+                redactQueryParams("api_key")
+                level = HttpLoggingInterceptor.Level.BASIC
             })
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(15, TimeUnit.SECONDS)
