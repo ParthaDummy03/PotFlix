@@ -94,8 +94,7 @@ object PotFlixScraper : DirectoryScraper {
         var isVideo = false
         var isImage = false
         if (!isDirectory) {
-            val ext = url.substringBefore('?').substringAfterLast('.', "").lowercase()
-            isVideo = ext in listOf("mkv", "mp4", "avi", "wmv", "mov", "flv", "webm", "ts", "m2ts", "vob", "m4v")
+            isVideo = com.potflix.util.MediaFileRules.isVideoUrl(url)
             isImage = ext in listOf("jpg", "jpeg", "png", "gif", "webp", "bmp")
         }
 
