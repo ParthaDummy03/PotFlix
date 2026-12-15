@@ -389,11 +389,11 @@ class SyncWorker @AssistedInject constructor(
         scraper: com.potflix.data.remote.DirectoryScraper,
         folderName: String = url.trimEnd('/').substringAfterLast('/').ifBlank { category },
         sourceKey: String = category
-    ) {
+    ): Boolean {
         val checkpointId = java.security.MessageDigest.getInstance("SHA-256")
             .digest(sourceKey.toByteArray(Charsets.UTF_8))
             .take(8)
-            .joinToString("") { "%02x".format(it) }
+            .joinToString("") { "%02x".format(it.toInt() and 0xff) }
         val checkpointFile = android.util.AtomicFile(
             java.io.File(applicationContext.filesDir, "tv_scan_$checkpointId.json")
         )
