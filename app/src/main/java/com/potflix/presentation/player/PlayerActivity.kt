@@ -124,6 +124,7 @@ fun VlcVideoPlayer(
         }
     }
     var showEpisodesPanel by remember { mutableStateOf(false) }
+    var showSourceMenu by remember { mutableStateOf(false) }
 
     LaunchedEffect(movieUrl) {
         if (movieUrl.isNotEmpty() && movieRepository != null) {
@@ -718,6 +719,40 @@ fun VlcVideoPlayer(
                         modifier = Modifier.weight(1f),
                         maxLines = 1
                     )
+
+                    if (fallbackUrls.isNotEmpty() || remainingFallbackUrls.isNotEmpty()) {
+                        Box {
+                            TextButton(onClick = { showSourceMenu = true }) {
+                                Text("Sources", color = Color.White)
+                            }
+                            DropdownMenu(
+                                expanded = showSourceMenu,
+                                onDismissRequest = { showSourceMenu = false }
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text("Current source ✓") },
+                                    onClick = { showSourceMenu = false }
+                                )
+                                remainingFallbackUrls.toList().forEachIndexed { index, sourceUrl ->
+                                    DropdownMenuItem(
+                                        text = { Text("Alternate " + (index + 1) + " · " + sourceUrl.substringAfter("://").substringBefore("/")) },
+                                        onClick = {
+                                            val previous = currentStreamUrl
+                                            remainingFallbackUrls.remove(sourceUrl)
+                                            if (previous.isNotBlank() && previous != sourceUrl && previous !in remainingFallbackUrls) {
+                                                remainingFallbackUrls.add(previous)
+                                            }
+                                            currentStreamUrl = sourceUrl
+                                            currentTitle = "$title (alternate source)"
+                                            isBuffering = true
+                                            isPlaying = true
+                                            showSourceMenu = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
 
                     Box {
                         TextButton(onClick = { showSpeedMenu = true }) {
