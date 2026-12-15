@@ -437,7 +437,11 @@ class SettingsViewModel @Inject constructor(
                 .setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                 .setDestinationInExternalFilesDir(application, android.os.Environment.DIRECTORY_DOWNLOADS, "poushe-update.apk")
             val manager = application.getSystemService(Context.DOWNLOAD_SERVICE) as android.app.DownloadManager
-            manager.enqueue(request)
+            val downloadId = manager.enqueue(request)
+            application.getSharedPreferences("poushe_update_prefs", Context.MODE_PRIVATE)
+                .edit()
+                .putLong("pending_update_download_id", downloadId)
+                .apply()
             _updateAvailable.value = null
             _toastMessage.value = "Update download started. Android will notify you when it finishes."
         } catch (e: Exception) {
