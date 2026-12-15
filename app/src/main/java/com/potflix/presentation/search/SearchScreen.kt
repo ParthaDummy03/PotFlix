@@ -43,6 +43,7 @@ fun SearchScreen(
     var active by remember { mutableStateOf(false) }
 
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
             SearchBar(
                 query = query,
@@ -56,14 +57,14 @@ fun SearchScreen(
                 placeholder = { Text("Search title or director...") },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                 colors = SearchBarDefaults.colors(
-                    containerColor = Color(0xFF1E1E1E),
+                    containerColor = Color(0xCC252C3C),
                     dividerColor = Color(0xFF2E2E2E)
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = if (active) 0.dp else 16.dp, vertical = if (active) 0.dp else 8.dp)
             ) {
-                LazyColumn(Modifier.fillMaxSize().background(Color(0xFF0A0A0A))) {
+                LazyColumn(Modifier.fillMaxSize().background(Color.Transparent)) {
                     items(results.take(12), key = { it.url }) { movie ->
                         ListItem(
                             headlineContent = { Text(movie.title) },
