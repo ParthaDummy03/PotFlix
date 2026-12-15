@@ -402,7 +402,7 @@ class MovieRepositoryImpl @Inject constructor(
                     }
                     android.util.Log.d(
                         "MovieRepositoryImpl",
-                        "TV_SEASON_SCAN name=\${seasonFolder.name} number=$number episodes=\${episodes.size}"
+                        "TV_SEASON_SCAN name=${seasonFolder.name} number=$number episodes=${episodes.size}"
                     )
                 }
             } else {
@@ -415,7 +415,7 @@ class MovieRepositoryImpl @Inject constructor(
 
             android.util.Log.i(
                 "MovieRepositoryImpl",
-                "TV_SERIES_SCAN url=$url seasons=\${seasons.size} episodes=\${seasons.sumOf { it.episodes.size }} directories=$scannedDirectories"
+                "TV_SERIES_SCAN url=$url seasons=${seasons.size} episodes=${seasons.sumOf { it.episodes.size }} directories=$scannedDirectories"
             )
             Result.success(seasons)
         } catch (e: kotlinx.coroutines.CancellationException) {
