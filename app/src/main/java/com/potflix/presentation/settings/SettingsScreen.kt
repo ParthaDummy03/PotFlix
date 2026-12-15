@@ -75,8 +75,8 @@ fun SettingsScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color(0xCC252C3C),
-                    titleContentColor = Color.White
+                    containerColor = com.potflix.presentation.theme.PousheGlassPalette.settingsSurface(com.potflix.presentation.theme.PousheThemeController.mode),
+                    titleContentColor = MaterialTheme.colorScheme.onSurface
                 )
             )
         }
@@ -105,6 +105,29 @@ fun SettingsScreen(
                 )
             }
             
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SettingsSectionTitle("Appearance")
+                    Text(
+                        text = "Choose how Poushe glass surfaces and backgrounds look.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        com.potflix.presentation.theme.PousheThemeMode.values().forEach { mode ->
+                            FilterChip(
+                                selected = com.potflix.presentation.theme.PousheThemeController.mode == mode,
+                                onClick = { com.potflix.presentation.theme.PousheThemeController.setMode(context, mode) },
+                                label = { Text(mode.label) },
+                                leadingIcon = {
+                                    if (com.potflix.presentation.theme.PousheThemeController.mode == mode) Icon(Icons.Default.Done, contentDescription = null)
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+
             item {
                 Spacer(modifier = Modifier.height(16.dp))
                 SettingsSectionTitle("Storage")
