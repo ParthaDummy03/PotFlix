@@ -294,13 +294,16 @@ class MovieRepositoryImpl @Inject constructor(
                 url.startsWith(activeServer.baseUrl, ignoreCase = true)
             val scraper = if (isActiveAlistUrl) aListScraper else PotFlixScraper
             val visited = HashSet<String>()
+            val directoryCache = HashMap<String, List<com.potflix.data.remote.ScrapedEntry>>()
             var scannedDirectories = 0
             val maxDirectories = 300
             val maxDepth = 5
 
             suspend fun readDirectory(directoryUrl: String): List<com.potflix.data.remote.ScrapedEntry> {
                 val key = com.potflix.util.DirectoryUrlNormalizer.key(directoryUrl)
-                if (!visited.add(key) || scannedDirectories >= maxDirectories) return emptyList()
+                directoryCache[key]?.let { return it }
+                if (key in visited || scannedDirectories >= maxDirectories) return emptyList()
+                visited.add(key)
                 scannedDirectories++
                 val mappedUrl = if (
                     activeServer.type == com.potflix.data.local.preferences.ServerType.ALIST &&
@@ -308,7 +311,7 @@ class MovieRepositoryImpl @Inject constructor(
                 ) {
                     com.potflix.util.ServerUrlMapper.mapUrl(directoryUrl, activeServer)
                 } else directoryUrl
-                return scraper.scrapeDirectory(mappedUrl)
+                return scraper.scrapeDirectory(mappedUrl).also { directoryCache[key] = it }
             }
 
             suspend fun findSeasonFolders(
@@ -387,8 +390,6 @@ class MovieRepositoryImpl @Inject constructor(
                 }.sortedWith(compareBy<Episode> { it.number ?: Int.MAX_VALUE }.thenBy { it.title })
 
             val seasonsByNumber = linkedMapOf<Int, Season>()
-            visited.clear()
-            scannedDirectories = 0
             for ((seasonFolder, number) in seasonFolders) {
                 if (scannedDirectories >= maxDirectories) break
                 val episodes = toEpisodes(collectVideos(seasonFolder.url, 0), number)
@@ -410,8 +411,6 @@ class MovieRepositoryImpl @Inject constructor(
 
             // Some hosts place episode files beside the season folders or inside
             // non-season wrapper folders. Preserve those files as Season 1.
-            visited.clear()
-            scannedDirectories = 0
             val rootVideos = toEpisodes(collectVideos(url, 0), 1)
             if (rootVideos.isNotEmpty()) {
                 val existing = seasonsByNumber[1]
