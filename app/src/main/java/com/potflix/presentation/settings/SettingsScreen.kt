@@ -37,6 +37,7 @@ fun SettingsScreen(
     val isClearingCache by viewModel.isClearingCache.collectAsState()
     val toastMessage by viewModel.toastMessage.collectAsState()
     val lastSyncTime by viewModel.lastSyncTime.collectAsState()
+    val isSyncing by viewModel.isSyncing.collectAsState()
     
     val context = LocalContext.current
     var showClearCacheDialog by remember { mutableStateOf(false) }
@@ -120,12 +121,19 @@ fun SettingsScreen(
             }
             
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    SettingsSectionTitle("Automatic Catalog Sync")
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SettingsSectionTitle("Catalog Sync")
                     Text(
                         text = "Poushe syncs content automatically when online and refreshes the catalog every 24 hours. Last successful sync: $lastSyncTime",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    SettingsClickableItem(
+                        icon = Icons.Default.Done,
+                        title = if (isSyncing) "Catalog Sync Running" else "Sync Catalog Now",
+                        subtitle = if (isSyncing) "Please wait while Poushe scans content sources..." else "Manually scan and refresh the movie and series catalog",
+                        onClick = { viewModel.syncDatabase() },
+                        isLoading = isSyncing
                     )
                 }
             }
