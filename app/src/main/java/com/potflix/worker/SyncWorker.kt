@@ -131,7 +131,7 @@ class SyncWorker @AssistedInject constructor(
                     "CTG Media Disk $disk",
                     "https://media.ctgfun.com/disk$disk/",
                     "Movies",
-                    deepTraversal = disk == 2 || disk == 3
+                    deepTraversal = disk == 2 || disk == 3 || disk == 4
                 )
             )
         } + listOf(
@@ -277,7 +277,6 @@ class SyncWorker @AssistedInject constructor(
         }
         processMovieFiles(entries.filter { it.isVideo }, resolvedCategory, sourceKey)
 
-        val ignoredNames = setOf("apps", "games", "software", "tutorials", "streamx", "plex", "live")
         val seriesFolders = entries.filter { entry ->
             entry.isDirectory && Regex("(?i)(tv\\s*series|web\\s*series|\\bseries\\b|season\\s*\\d|\\bnatok\\b|\\bserial\\b)")
                 .containsMatchIn(entry.name)
@@ -287,7 +286,7 @@ class SyncWorker @AssistedInject constructor(
                 entry !in movieFolders &&
                 entry !in yearFolder &&
                 entry !in seriesFolders &&
-                entry.name.trimEnd('/').lowercase() !in ignoredNames
+                !com.potflix.util.MediaFileRules.isIgnoredDirectory(entry.name)
         }
         for (folder in structuralFolders.take(if (deepTraversal) 400 else 200)) {
             crawlMovieSource(
@@ -346,7 +345,7 @@ class SyncWorker @AssistedInject constructor(
 
         val directories = entries.filter { it.isDirectory }
         val hasSeasonFolders = directories.any {
-            Regex("(?i)^(season|s)\\s*\\d+").containsMatchIn(it.name)
+            com.potflix.util.MediaFileRules.seasonNumber(it.name) != null
         }
         val hasDirectEpisodes = entries.any { it.isVideo }
 
@@ -363,7 +362,8 @@ class SyncWorker @AssistedInject constructor(
         if (depth == 8) return
 
         coroutineScope {
-            directories.take(200).map { child ->
+            directories.filterNot { com.potflix.util.MediaFileRules.isIgnoredDirectory(it.name) }
+                .take(200).map { child ->
                 async(Dispatchers.IO) {
                     crawlTvSource(
                         url = child.url,
@@ -584,7 +584,7 @@ class SyncWorker @AssistedInject constructor(
                             val videos = entries.filter { it.isVideo }
                             if (depth >= 6) return videos
                             val nested = mutableListOf<com.potflix.data.remote.ScrapedEntry>()
-                            for (child in entries.filter { it.isDirectory }) nested.addAll(collectMedia(child.url, depth + 1))
+                            for (child in entries.filter { it.isDirectory && !com.potflix.util.MediaFileRules.isIgnoredDirectory(it.name) }) nested.addAll(collectMedia(child.url, depth + 1))
                             return (videos + nested).distinctBy { it.url }
                         }
                         val contents = directorySemaphore.withPermit { scraper.scrapeDirectory(mf.url) }
