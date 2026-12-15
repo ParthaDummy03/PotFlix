@@ -16,14 +16,14 @@ object PousheThemeController {
     private const val PREFS = "poushe_appearance"
     private const val KEY_MODE = "theme_mode"
 
-    var mode by mutableStateOf(PousheThemeMode.DARK)
+    var mode by mutableStateOf(PousheThemeMode.AMOLED)
         private set
 
     fun initialize(context: Context) {
         val saved = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString(KEY_MODE, PousheThemeMode.DARK.name)
-        mode = runCatching { PousheThemeMode.valueOf(saved ?: PousheThemeMode.DARK.name) }
-            .getOrDefault(PousheThemeMode.DARK)
+            .getString(KEY_MODE, PousheThemeMode.AMOLED.name)
+        mode = runCatching { PousheThemeMode.valueOf(saved ?: PousheThemeMode.AMOLED.name) }
+            .getOrDefault(PousheThemeMode.AMOLED)
     }
 
     fun setMode(context: Context, newMode: PousheThemeMode) {
