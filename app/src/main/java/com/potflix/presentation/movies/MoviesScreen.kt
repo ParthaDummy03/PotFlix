@@ -130,11 +130,7 @@ fun MoviesScreen(
                 .fillMaxWidth()
                 .background(
                     brush = Brush.verticalGradient(
-                        colors = listOf(
-                            Color(0x993C4968),
-                            Color(0x553C4968),
-                            Color.Transparent
-                        )
+                        colors = com.potflix.presentation.theme.PousheGlassPalette.headerGradient(com.potflix.presentation.theme.PousheThemeController.mode)
                     )
                 )
                 .statusBarsPadding()
@@ -163,7 +159,7 @@ fun MoviesScreen(
                             fontWeight = FontWeight.Bold,
                             fontSize = 22.sp
                         ),
-                        color = Color.White
+                        color = com.potflix.presentation.theme.PousheGlassPalette.headerContent(com.potflix.presentation.theme.PousheThemeController.mode)
                     )
                 }
 
@@ -175,7 +171,7 @@ fun MoviesScreen(
                         Icon(
                             imageVector = Icons.Default.Search,
                             contentDescription = "Search",
-                            tint = Color.White,
+                            tint = com.potflix.presentation.theme.PousheGlassPalette.headerContent(com.potflix.presentation.theme.PousheThemeController.mode),
                             modifier = Modifier.size(32.dp)
                         )
                     }
