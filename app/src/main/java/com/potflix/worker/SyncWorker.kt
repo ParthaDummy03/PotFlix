@@ -231,7 +231,8 @@ class SyncWorker @AssistedInject constructor(
                     it.isDirectory &&
                         !Regex("(?i)(tv\\s*series|web\\s*series|\\bseries\\b|season\\s*\\d|\\bnatok\\b|\\bserial\\b)")
                             .containsMatchIn(it.name) &&
-                        !isStructuralMovieFolder(it.name)
+                        !isStructuralMovieFolder(it.name) &&
+                        !com.potflix.util.MediaFileRules.isIgnoredDirectory(it.name)
                 }
                 processMovieFolders(movieDirectories, resolvedCategory, year.name.filter(Char::isDigit), scraper, sourceKey)
                 processMovieFiles(
@@ -246,7 +247,8 @@ class SyncWorker @AssistedInject constructor(
                     entry.isDirectory &&
                         entry !in movieDirectories &&
                         !Regex("(?i)(tv\\s*series|web\\s*series|\\bseries\\b|season\\s*\\d|\\bnatok\\b|\\bserial\\b)")
-                            .containsMatchIn(entry.name)
+                            .containsMatchIn(entry.name) &&
+                        !com.potflix.util.MediaFileRules.isIgnoredDirectory(entry.name)
                 }
                 for (nestedFolder in nestedStructuralFolders.take(if (deepTraversal) 400 else 200)) {
                     crawlMovieSource(
@@ -267,6 +269,7 @@ class SyncWorker @AssistedInject constructor(
             entry.isDirectory &&
                 !Regex("(?i)(tv\\s*series|web\\s*series|\\bseries\\b|season\\s*\\d|\\bnatok\\b|\\bserial\\b)")
                     .containsMatchIn(entry.name) &&
+                !com.potflix.util.MediaFileRules.isIgnoredDirectory(entry.name) &&
                 (
                     Regex(".*\\((19|20)\\d{2}\\).*").matches(entry.name) ||
                     Regex(".*\\b(19|20)\\d{2}\\b.*").matches(entry.name)
@@ -278,7 +281,8 @@ class SyncWorker @AssistedInject constructor(
         processMovieFiles(entries.filter { it.isVideo }, resolvedCategory, sourceKey)
 
         val seriesFolders = entries.filter { entry ->
-            entry.isDirectory && Regex("(?i)(tv\\s*series|web\\s*series|\\bseries\\b|season\\s*\\d|\\bnatok\\b|\\bserial\\b)")
+            entry.isDirectory && !com.potflix.util.MediaFileRules.isIgnoredDirectory(entry.name) &&
+                Regex("(?i)(tv\\s*series|web\\s*series|\\bseries\\b|season\\s*\\d|\\bnatok\\b|\\bserial\\b)")
                 .containsMatchIn(entry.name)
         }
         val structuralFolders = entries.filter { entry ->
@@ -353,7 +357,9 @@ class SyncWorker @AssistedInject constructor(
         // Year/category/A-Z folders are traversed instead of being indexed as shows.
         val looksLikeMovieFolder = Regex("(?i).*\\b(19|20)\\d{2}\\b.*").matches(folderName) &&
             !Regex("(?i)(tv\\s*series|web\\s*series|season)").containsMatchIn(folderName)
-        if (depth > 0 && (hasSeasonFolders || hasDirectEpisodes) && !looksLikeMovieFolder) {
+        if (depth > 0 && (hasSeasonFolders || hasDirectEpisodes) && !looksLikeMovieFolder &&
+            !com.potflix.util.MediaFileRules.isIgnoredDirectory(folderName)
+        ) {
             processSeriesFolder(folderName, url, category, sourceKey)
             Log.d("SyncWorker", "Indexed TV show candidate: $folderName ($url)")
             return
@@ -568,6 +574,7 @@ class SyncWorker @AssistedInject constructor(
         folders.filter { it.isDirectory }.map { mf ->
             async(Dispatchers.IO) {
                 movieFolderSemaphore.withPermit {
+                    if (com.potflix.util.MediaFileRules.isIgnoredDirectory(mf.name)) return@withPermit
                     val parsedTitle = (mf.title ?: mf.name).substringBeforeLast(" (").trim()
                         .ifBlank { mf.title ?: mf.name }
                     val parsedYear = mf.year?.toString()
@@ -665,44 +672,9 @@ class SyncWorker @AssistedInject constructor(
 
         val scraper = if (serverPreferences.activeServer.value.type == com.potflix.data.local.preferences.ServerType.ALIST) aListScraper else PotFlixScraper
         
-        // Root level delta check
-        val rootEntries = directorySemaphore.withPermit { scraper.scrapeDirectory(baseUrl) }
-        val liveCount = rootEntries.size
-        val dbCount = movieDao.getCountForCategory(categoryName)
-        if (liveCount > 0 && liveCount <= dbCount) {
-            Log.d("SyncWorker", "TV Series ($categoryName) is up to date (Live: $liveCount, DB: $dbCount). Skipping.")
-            return
-        }
-
-        // Recursively find series folders up to depth 2.
-        // Canonical URL keys prevent cycles and duplicate requests from repeated directory links.
-        val visitedTvFolders = HashSet<String>()
-        visitedTvFolders.add(DirectoryUrlNormalizer.key(baseUrl))
-        suspend fun crawl(entries: List<com.potflix.data.remote.ScrapedEntry>, depth: Int, parentFolderName: String = "") {
-            if (depth > 2) return
-            setProgress(workDataOf("progress_msg" to "Syncing TV Series...", "progress_pct" to 90f))
-            for (folder in entries.filter { it.isDirectory }) {
-                // If it looks like a series folder (has year or specific name structure)
-                // Or if it's a structural folder like "A-L"
-                val isSeasonFolder = folder.name.contains("Season", ignoreCase = true)
-                val hasYear = folder.name.matches(Regex(".*\\((19|20)\\d{2}.*\\).*"))
-                val hasTvSeriesKeyword = folder.name.contains("TV Series", ignoreCase = true)
-                
-                if (isSeasonFolder || hasTvSeriesKeyword || hasYear) {
-                    // If it's just "Season 1", the title should be its parent folder's name (e.g. "13 Reasons Why")
-                    val seriesTitle = if (isSeasonFolder) {
-                        parentFolderName.takeIf { it.isNotEmpty() } ?: folder.name
-                    } else {
-                        folder.name
-                    }
-                    processSeriesFolder(seriesTitle, folder.url, categoryName)
-                } else if (visitedTvFolders.add(DirectoryUrlNormalizer.key(folder.url))) {
-                    val childEntries = directorySemaphore.withPermit { scraper.scrapeDirectory(folder.url) }
-                    crawl(childEntries, depth + 1, parentFolderName = folder.name)
-                }
-            }
-        }
-        crawl(rootEntries, 0)
+        // Use the same deep, season-aware traversal as automatic TV catalog sync.
+        visitedTvDirectories.clear()
+        crawlTvSource(baseUrl, categoryName, 0, scraper, sourceKey = categoryName)
     }
 
     private suspend fun processSeriesFolder(seriesTitleRaw: String, folderUrl: String, categoryName: String, sourceKey: String = categoryName) {
