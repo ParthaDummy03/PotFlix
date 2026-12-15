@@ -38,7 +38,7 @@ object PousheThemeController {
 object PousheGlassPalette {
     fun headerGradient(mode: PousheThemeMode): List<Color> = when (mode) {
         PousheThemeMode.WHITE -> listOf(Color(0xDDFBFCFF), Color(0xA6F5F3FF), Color.Transparent)
-        PousheThemeMode.DARK -> listOf(Color(0xCC34415F), Color(0x993C4968), Color.Transparent)
+        PousheThemeMode.DARK -> listOf(Color(0x66414E70), Color(0x333C4968), Color.Transparent)
         PousheThemeMode.AMOLED -> listOf(Color(0xF20B0B0F), Color(0xCC08080B), Color.Transparent)
     }
 
@@ -47,7 +47,7 @@ object PousheGlassPalette {
 
     fun navigationSurface(mode: PousheThemeMode): Color = when (mode) {
         PousheThemeMode.WHITE -> Color(0xDDFBFCFF)
-        PousheThemeMode.DARK -> Color(0xCC303B55)
+        PousheThemeMode.DARK -> Color(0x66303B55)
         PousheThemeMode.AMOLED -> Color(0xEE050505)
     }
 
@@ -59,7 +59,7 @@ object PousheGlassPalette {
 
     fun settingsSurface(mode: PousheThemeMode): Color = when (mode) {
         PousheThemeMode.WHITE -> Color(0xDDFBFCFF)
-        PousheThemeMode.DARK -> Color(0xCC303B55)
+        PousheThemeMode.DARK -> Color(0x66303B55)
         PousheThemeMode.AMOLED -> Color(0xF2080808)
     }
 }
