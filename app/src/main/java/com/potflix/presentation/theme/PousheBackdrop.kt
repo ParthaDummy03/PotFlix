@@ -12,25 +12,27 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 
 @Composable
-fun PousheBackdrop(modifier: Modifier = Modifier) {
+fun PousheBackdrop(
+    mode: PousheThemeMode = PousheThemeMode.DARK,
+    modifier: Modifier = Modifier
+) {
     Canvas(modifier = modifier.fillMaxSize()) {
         drawRect(
             brush = Brush.linearGradient(
-                colors = listOf(
-                    Color(0xFF101827),
-                    Color(0xFF20243A),
-                    Color(0xFF252039),
-                    Color(0xFF111B2B)
-                ),
+                colors = when (mode) {
+                    PousheThemeMode.WHITE -> listOf(Color(0xFFF7F8FF), Color(0xFFE9E7FA), Color(0xFFFCEAF2), Color(0xFFE9F3FF))
+                    PousheThemeMode.DARK -> listOf(Color(0xFF101827), Color(0xFF20243A), Color(0xFF252039), Color(0xFF111B2B))
+                    PousheThemeMode.AMOLED -> listOf(Color.Black, Color.Black, Color.Black, Color.Black)
+                },
                 start = Offset.Zero,
                 end = Offset(size.width, size.height)
             )
         )
 
-        // Soft ambient color blooms behind the glass surfaces.
+        // Soft ambient color blooms keep the glass legible in each material mode.
         drawCircle(
             brush = Brush.radialGradient(
-                colors = listOf(Color(0x777C5CFA), Color(0x227C5CFA), Color.Transparent),
+                colors = listOf(if (mode == PousheThemeMode.WHITE) Color(0x667C5CFA) else Color(0x777C5CFA), Color(0x227C5CFA), Color.Transparent),
                 center = Offset(size.width * 0.08f, size.height * 0.16f),
                 radius = size.maxDimension * 0.72f
             ),
@@ -39,7 +41,7 @@ fun PousheBackdrop(modifier: Modifier = Modifier) {
         )
         drawCircle(
             brush = Brush.radialGradient(
-                colors = listOf(Color(0x66F04F91), Color(0x22F04F91), Color.Transparent),
+                colors = listOf(if (mode == PousheThemeMode.WHITE) Color(0x66F04F91) else Color(0x66F04F91), Color(0x22F04F91), Color.Transparent),
                 center = Offset(size.width * 0.98f, size.height * 0.62f),
                 radius = size.maxDimension * 0.64f
             ),
@@ -56,10 +58,10 @@ fun PousheBackdrop(modifier: Modifier = Modifier) {
             center = Offset(size.width * 0.48f, size.height * 1.02f)
         )
 
-        // Subtle translucent glass planes add depth without obscuring content.
+        // Separate glass treatment: white glass in light mode, stronger opaque glass in dark mode.
         drawRoundRect(
             brush = Brush.linearGradient(
-                colors = listOf(Color(0x1EFFFFFF), Color(0x06FFFFFF), Color(0x12B9A7FF)),
+                colors = when (mode) { PousheThemeMode.WHITE -> listOf(Color(0xBFFFFFFF), Color(0x66FFFFFF), Color(0x55B9A7FF)); PousheThemeMode.DARK -> listOf(Color(0x4DFFFFFF), Color(0x26FFFFFF), Color(0x22B9A7FF)); PousheThemeMode.AMOLED -> listOf(Color(0x331A1A1A), Color(0x1AFFFFFF), Color(0x221A1A1A)) },
                 start = Offset(size.width * 0.08f, size.height * 0.18f),
                 end = Offset(size.width * 0.82f, size.height * 0.62f)
             ),
@@ -68,13 +70,13 @@ fun PousheBackdrop(modifier: Modifier = Modifier) {
             cornerRadius = androidx.compose.ui.geometry.CornerRadius(44f, 44f)
         )
         drawRoundRect(
-            color = Color(0x0DFFFFFF),
+            color = when (mode) { PousheThemeMode.WHITE -> Color(0x99FFFFFF); PousheThemeMode.DARK -> Color(0x33FFFFFF); PousheThemeMode.AMOLED -> Color(0x1AFFFFFF) },
             topLeft = Offset(-size.width * 0.18f, size.height * 0.66f),
             size = Size(size.width * 0.72f, size.height * 0.22f),
             cornerRadius = androidx.compose.ui.geometry.CornerRadius(48f, 48f)
         )
         drawRoundRect(
-            color = Color(0x24FFFFFF),
+            color = when (mode) { PousheThemeMode.WHITE -> Color(0x99FFFFFF); PousheThemeMode.DARK -> Color(0x66FFFFFF); PousheThemeMode.AMOLED -> Color(0x99FFFFFF) },
             topLeft = Offset(size.width * 0.56f, size.height * 0.12f),
             size = Size(size.width * 0.62f, size.height * 0.24f),
             cornerRadius = androidx.compose.ui.geometry.CornerRadius(44f, 44f),
