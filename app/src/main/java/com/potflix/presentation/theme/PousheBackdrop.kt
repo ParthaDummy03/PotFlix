@@ -10,7 +10,7 @@ import androidx.compose.ui.graphics.Color
 
 @Composable
 fun PousheBackdrop(
-    mode: PousheThemeMode = PousheThemeMode.DARK,
+    mode: PousheThemeMode = PousheThemeMode.AMOLED,
     modifier: Modifier = Modifier
 ) {
     Canvas(modifier = modifier.fillMaxSize()) {
