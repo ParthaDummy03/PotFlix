@@ -16,11 +16,30 @@ object MediaFileRules {
         return extension in videoExtensions
     }
 
+    private val qualityFolderPattern = Regex(
+        "(?i)^(?:\\d{3,4}p|4k|uhd|hevc|x26[45]|web[ ._-]?(?:dl|rip)|blu[ ._-]?ray|brrip|hdtv|dual[ ._-]?audio)$"
+    )
+
+    fun isQualityFolder(name: String): Boolean =
+        qualityFolderPattern.matches(name.trim().trimEnd('/'))
+
+    fun isTvWrapperFolder(name: String): Boolean =
+        seasonNumber(name) != null || isQualityFolder(name)
+
     fun seasonNumber(folderName: String): Int? {
-        val match = Regex(
-            "(?i)^(?:season|s)[\\s._-]*0*(\\d{1,2})(?:\\D.*)?$"
-        ).find(folderName.trim()) ?: return null
-        return match.groupValues[1].toIntOrNull()
+        val name = folderName.trim()
+        if (name.equals("specials", ignoreCase = true) ||
+            name.equals("extras", ignoreCase = true)
+        ) return 0
+
+        val patterns = listOf(
+            Regex("(?i)^(?:season|series|s)[\\s._-]*0*(\\d{1,2})(?:\\D.*)?$"),
+            Regex("(?i)^0*(\\d{1,2})(?:st|nd|rd|th)?[\\s._-]+season(?:\\D.*)?$"),
+            Regex("(?i)^0*(\\d{1,2})$")
+        )
+        return patterns.firstNotNullOfOrNull { pattern ->
+            pattern.find(name)?.groupValues?.get(1)?.toIntOrNull()
+        }
     }
 
     fun episodeNumber(fileName: String): Int? {
