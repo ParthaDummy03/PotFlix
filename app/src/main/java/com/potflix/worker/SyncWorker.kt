@@ -384,16 +384,19 @@ class SyncWorker @AssistedInject constructor(
         folderName: String = url.trimEnd('/').substringAfterLast('/').ifBlank { category },
         sourceKey: String = category
     ) {
-        val prefs = applicationContext.getSharedPreferences("tv_scan_checkpoints", Context.MODE_PRIVATE)
         val checkpointId = java.security.MessageDigest.getInstance("SHA-256")
             .digest(sourceKey.toByteArray(Charsets.UTF_8))
             .take(8)
             .joinToString("") { "%02x".format(it) }
-        val checkpointKey = "source_$checkpointId"
+        val checkpointFile = android.util.AtomicFile(
+            java.io.File(applicationContext.filesDir, "tv_scan_$checkpointId.json")
+        )
         val checkpointType = object : TypeToken<TvScanCheckpoint>() {}.type
-        val checkpoint = prefs.getString(checkpointKey, null)?.let { saved ->
-            runCatching { Gson().fromJson<TvScanCheckpoint>(saved, checkpointType) }.getOrNull()
-        }?.takeIf { it.rootUrl == url }
+        val checkpoint = runCatching {
+            checkpointFile.openRead().bufferedReader(Charsets.UTF_8).use {
+                Gson().fromJson<TvScanCheckpoint>(it, checkpointType)
+            }
+        }.getOrNull()?.takeIf { it.rootUrl == url }
             ?: TvScanCheckpoint(
                 rootUrl = url,
                 pending = mutableListOf(TvScanNode(url, folderName, depth)),
@@ -402,9 +405,16 @@ class SyncWorker @AssistedInject constructor(
 
         fun saveCheckpoint() {
             if (checkpoint.pending.isEmpty()) {
-                prefs.edit().remove(checkpointKey).commit()
+                checkpointFile.delete()
             } else {
-                prefs.edit().putString(checkpointKey, Gson().toJson(checkpoint)).commit()
+                val stream = checkpointFile.startWrite()
+                try {
+                    stream.write(Gson().toJson(checkpoint).toByteArray(Charsets.UTF_8))
+                    checkpointFile.finishWrite(stream)
+                } catch (e: Exception) {
+                    checkpointFile.failWrite(stream)
+                    throw e
+                }
             }
         }
 
@@ -529,6 +539,7 @@ class SyncWorker @AssistedInject constructor(
             saveCheckpoint()
             Log.i("SyncWorker", "TV_SCAN_COMPLETE source=$sourceKey processed=$processedThisRun")
         }
+        return checkpoint.pending.isEmpty()
     }
 
     private fun getPreCrawledData(categoryName: String): List<PreCrawledMovie>? {
