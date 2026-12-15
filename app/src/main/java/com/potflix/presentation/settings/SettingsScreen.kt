@@ -38,6 +38,7 @@ fun SettingsScreen(
     val toastMessage by viewModel.toastMessage.collectAsState()
     val lastSyncTime by viewModel.lastSyncTime.collectAsState()
     val isSyncing by viewModel.isSyncing.collectAsState()
+    val updateAvailable by viewModel.updateAvailable.collectAsState()
     
     val context = LocalContext.current
     var showClearCacheDialog by remember { mutableStateOf(false) }
@@ -52,6 +53,8 @@ fun SettingsScreen(
     } else bdixServers
 
     
+    LaunchedEffect(Unit) { viewModel.checkForUpdates() }
+
     LaunchedEffect(toastMessage) {
         toastMessage?.let {
             Toast.makeText(context, it, Toast.LENGTH_SHORT).show()
@@ -166,6 +169,15 @@ fun SettingsScreen(
                 SettingsSectionTitle("About")
             }
             
+            item {
+                SettingsClickableItem(
+                    icon = Icons.Default.Info,
+                    title = "Check for Updates",
+                    subtitle = "Check GitHub for the latest Poushe release",
+                    onClick = { viewModel.checkForUpdates() }
+                )
+            }
+
             // Developer information intentionally omitted.
             item {
                 SettingsClickableItem(
@@ -295,6 +307,31 @@ fun SettingsScreen(
                 }
             },
             containerColor = Color(0xFF1E1E28)
+        )
+    }
+
+    updateAvailable?.let { update ->
+        AlertDialog(
+            onDismissRequest = { viewModel.dismissUpdateDialog() },
+            title = { Text("Poushe update available") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Version ${update.versionName} is ready to download.")
+                    if (update.releaseNotes.isNotBlank()) {
+                        Text(update.releaseNotes, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { viewModel.downloadUpdate(update) }) {
+                    Text("Download & Install")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.dismissUpdateDialog() }) {
+                    Text("Later")
+                }
+            }
         )
     }
 
