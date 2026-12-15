@@ -118,6 +118,7 @@ fun VlcVideoPlayer(
     var seasons by remember { mutableStateOf<List<com.potflix.domain.model.Season>>(emptyList()) }
     var currentStreamUrl by remember { mutableStateOf(streamUrl) }
     var currentTitle by remember { mutableStateOf(title) }
+    var pendingResumePosition by remember { mutableStateOf(playbackPosition) }
     val remainingFallbackUrls = remember(streamUrl, fallbackUrls) {
         androidx.compose.runtime.mutableStateListOf<String>().apply {
             addAll(fallbackUrls.filter { it.isNotBlank() && it != streamUrl }.distinct())
@@ -204,9 +205,9 @@ fun VlcVideoPlayer(
         media.addOption(":freetype-background-opacity=" + when (subtitleBackground) { "None" -> "0"; "Box" -> "255"; else -> "110" })
         media.addOption(":sub-margin=" + when (subtitlePosition) { "Low" -> "12"; "High" -> "72"; else -> "42" })
         
-        val resumeAt = if (loadedStreamUrl == currentStreamUrl) {
-            mediaPlayer.time.coerceAtLeast(0L)
-        } else if (currentStreamUrl == streamUrl) playbackPosition else 0L
+        val resumeAt = pendingResumePosition.takeIf { it > 0L }
+            ?: if (loadedStreamUrl == currentStreamUrl) mediaPlayer.time.coerceAtLeast(0L) else 0L
+        pendingResumePosition = 0L
         if (resumeAt > 0L) media.addOption(":start-time=${resumeAt / 1000}")
         loadedStreamUrl = currentStreamUrl
         
@@ -267,6 +268,7 @@ fun VlcVideoPlayer(
                     val nextSource = if (remainingFallbackUrls.isNotEmpty()) remainingFallbackUrls.removeAt(0) else null
                     if (nextSource != null) {
                         android.util.Log.w("PotFlixPlayer", "Current source failed; trying fallback: $nextSource")
+                        pendingResumePosition = mediaPlayer.time.coerceAtLeast(0L)
                         currentStreamUrl = nextSource
                         currentTitle = "$title (alternate source)"
                         isBuffering = true
@@ -742,6 +744,7 @@ fun VlcVideoPlayer(
                                             if (previous.isNotBlank() && previous != sourceUrl && previous !in remainingFallbackUrls) {
                                                 remainingFallbackUrls.add(previous)
                                             }
+                                            pendingResumePosition = mediaPlayer.time.coerceAtLeast(0L)
                                             currentStreamUrl = sourceUrl
                                             currentTitle = "$title (alternate source)"
                                             isBuffering = true
