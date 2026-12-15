@@ -22,7 +22,21 @@ class MediaFileRulesTest {
         assertEquals(2, MediaFileRules.seasonNumber("Season_02 [1080p]"))
         assertEquals(3, MediaFileRules.seasonNumber("S-03"))
         assertEquals(4, MediaFileRules.seasonNumber("s04 - Complete"))
-        assertEquals(null, MediaFileRules.seasonNumber("Specials"))
+        assertEquals(1, MediaFileRules.seasonNumber("Series 1"))
+        assertEquals(1, MediaFileRules.seasonNumber("1st Season"))
+        assertEquals(2, MediaFileRules.seasonNumber("02"))
+        assertEquals(0, MediaFileRules.seasonNumber("Specials"))
+        assertEquals(0, MediaFileRules.seasonNumber("Extras"))
+    }
+
+    @Test
+    fun qualityFoldersAreRecognizedAsTvWrappers() {
+        assertTrue(MediaFileRules.isQualityFolder("1080p"))
+        assertTrue(MediaFileRules.isQualityFolder("WEB-DL"))
+        assertTrue(MediaFileRules.isQualityFolder("Blu-Ray"))
+        assertTrue(MediaFileRules.isTvWrapperFolder("Season 1"))
+        assertTrue(MediaFileRules.isTvWrapperFolder("720p"))
+        assertFalse(MediaFileRules.isTvWrapperFolder("Breaking Bad (2008)"))
     }
 
     @Test
