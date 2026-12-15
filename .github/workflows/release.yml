@@ -93,5 +93,6 @@ jobs:
           generate_release_notes: true
           draft: false
           prerelease: false
+          target_commitish: ${{ github.sha }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
