@@ -5,12 +5,10 @@ import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
-import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
@@ -28,20 +26,44 @@ private val DarkColorScheme = darkColorScheme(
     onSurface = PotFlixTextPrimary,
 )
 
+private val WhiteColorScheme = lightColorScheme(
+    primary = PotFlixRed,
+    secondary = PotFlixPurple,
+    tertiary = PotFlixBlue,
+    background = Color(0xFFF5F6FC),
+    surface = Color(0xFFFDFDFF),
+    surfaceVariant = Color(0xFFE9EAF3),
+    onPrimary = Color.White,
+    onSecondary = Color.White,
+    onTertiary = Color.White,
+    onBackground = Color(0xFF171827),
+    onSurface = Color(0xFF171827),
+    onSurfaceVariant = Color(0xFF55586B)
+)
+
 @Composable
 fun PousheTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
-    // Dynamic color is available on Android 12+
-    dynamicColor: Boolean = false, // Keep it false to maintain Poushe branding
+    mode: PousheThemeMode = PousheThemeMode.DARK,
     content: @Composable () -> Unit
 ) {
-    val colorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            val context = LocalContext.current
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        }
-        darkTheme -> DarkColorScheme
-        else -> DarkColorScheme // Poushe keeps a consistent cinematic dark palette
+    val darkTheme = mode != PousheThemeMode.WHITE
+    val colorScheme = when (mode) {
+        PousheThemeMode.WHITE -> WhiteColorScheme
+        PousheThemeMode.DARK -> DarkColorScheme
+        PousheThemeMode.AMOLED -> darkColorScheme(
+            primary = PotFlixRed,
+            secondary = PotFlixPurple,
+            tertiary = PotFlixBlue,
+            background = Color.Black,
+            surface = Color(0xFF050505),
+            surfaceVariant = Color(0xFF111111),
+            onPrimary = Color.White,
+            onSecondary = Color.White,
+            onTertiary = Color.White,
+            onBackground = Color.White,
+            onSurface = Color(0xFFF5F5F5),
+            onSurfaceVariant = Color(0xFFBDBDBD)
+        )
     }
     val view = LocalView.current
     if (!view.isInEditMode) {
