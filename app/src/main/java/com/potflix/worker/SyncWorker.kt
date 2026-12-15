@@ -41,7 +41,41 @@ class SyncWorker @AssistedInject constructor(
     private val visitedTvDirectories = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val sourceDirectoryCounts = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.atomic.AtomicInteger>()
     private val directorySemaphore = Semaphore(8)
+    private val tvHostGates = java.util.concurrent.ConcurrentHashMap<String, Semaphore>()
     private val movieFolderSemaphore = Semaphore(4)
+
+    private fun tvHostGate(url: String): Semaphore {
+        val host = runCatching { java.net.URL(url).host.lowercase() }.getOrDefault("")
+        return tvHostGates.computeIfAbsent(host) { Semaphore(4) }
+    }
+
+    private suspend fun scrapeTvDirectory(
+        scraper: com.potflix.data.remote.DirectoryScraper,
+        url: String,
+        sourceKey: String
+    ): List<com.potflix.data.remote.ScrapedEntry> {
+        val backoffMs = longArrayOf(0L, 700L, 2000L)
+        for (index in backoffMs.indices) {
+            if (backoffMs[index] > 0L) kotlinx.coroutines.delay(backoffMs[index])
+            val startedAt = System.nanoTime()
+            val entries = tvHostGate(url).withPermit {
+                directorySemaphore.withPermit { scraper.scrapeDirectory(url) }
+            }
+            val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000L
+            if (entries.isNotEmpty()) {
+                if (index > 0) {
+                    Log.i("SyncWorker", "TV_DIR_RECOVERED source=$sourceKey attempt=${index + 1} entries=${entries.size} elapsedMs=$elapsedMs url=$url")
+                }
+                return entries
+            }
+            Log.w(
+                "SyncWorker",
+                "TV_DIR_RETRY source=$sourceKey attempt=${index + 1}/${backoffMs.size} elapsedMs=$elapsedMs url=$url"
+            )
+        }
+        Log.e("SyncWorker", "TV_DIR_FAILED source=$sourceKey attempts=${backoffMs.size} url=$url")
+        return emptyList()
+    }
     private val maxDirectoriesPerSource = 900
     private val sourceMovieCounts = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.atomic.AtomicInteger>()
 
@@ -337,13 +371,23 @@ class SyncWorker @AssistedInject constructor(
         folderName: String = url.trimEnd('/').substringAfterLast('/').ifBlank { category },
         sourceKey: String = category
     ) {
-        if (depth > 8 || !visitedTvDirectories.add("$category|${DirectoryUrlNormalizer.key(url)}")) return
-        val count = sourceDirectoryCounts.computeIfAbsent(sourceKey) { java.util.concurrent.atomic.AtomicInteger() }.incrementAndGet()
-        if (count > maxDirectoriesPerSource) return
+        val normalizedKey = "$category|${DirectoryUrlNormalizer.key(url)}"
+        if (depth > 8) {
+            Log.w("SyncWorker", "TV_LIMIT_HIT reason=DEPTH_LIMIT depth=$depth path=$url")
+            return
+        }
+        if (!visitedTvDirectories.add(normalizedKey)) return
+        val count = sourceDirectoryCounts.computeIfAbsent(sourceKey) {
+            java.util.concurrent.atomic.AtomicInteger()
+        }.incrementAndGet()
+        if (count > maxDirectoriesPerSource) {
+            Log.w("SyncWorker", "TV_LIMIT_HIT reason=DIR_LIMIT count=$count path=$url")
+            return
+        }
 
-        val entries = directorySemaphore.withPermit { scraper.scrapeDirectory(url) }
+        val entries = scrapeTvDirectory(scraper, url, sourceKey)
         if (entries.isEmpty()) {
-            Log.d("SyncWorker", "TV directory empty/unavailable: $url")
+            Log.w("SyncWorker", "TV_DIR_EMPTY_OR_FAILED source=$sourceKey path=$url")
             return
         }
 
@@ -354,24 +398,54 @@ class SyncWorker @AssistedInject constructor(
             com.potflix.util.MediaFileRules.seasonNumber(it.name) != null
         }
         val hasDirectEpisodes = entries.any { it.isVideo }
+        val hasEpisodeLikeFiles = entries.any {
+            it.isVideo && com.potflix.util.MediaFileRules.episodeNumber(it.name) != null
+        }
+        val hasSeasonInsideQualityFolder = directories
+            .filter { com.potflix.util.MediaFileRules.isQualityFolder(it.name) }
+            .any { qualityFolder ->
+                val qualityEntries = scrapeTvDirectory(scraper, qualityFolder.url, sourceKey)
+                qualityEntries.any { child ->
+                    child.isDirectory &&
+                        com.potflix.util.MediaFileRules.seasonNumber(child.name) != null
+                } || qualityEntries.any { child ->
+                    child.isVideo &&
+                        com.potflix.util.MediaFileRules.episodeNumber(child.name) != null
+                }
+            }
 
-        // A show is a folder containing seasons or episode files.
-        // Year/category/A-Z folders are traversed instead of being indexed as shows.
-        val looksLikeMovieFolder = Regex("(?i).*\\b(19|20)\\d{2}\\b.*").matches(folderName) &&
-            !Regex("(?i)(tv\\s*series|web\\s*series|season)").containsMatchIn(folderName)
-        if (depth > 0 && (hasSeasonFolders || hasDirectEpisodes) && !looksLikeMovieFolder &&
-            !com.potflix.util.MediaFileRules.isIgnoredDirectory(folderName)
-        ) {
+        val hasYear = Regex("(?i).*\\b(19|20)\\d{2}\\b.*").matches(folderName)
+        val isWrapper = com.potflix.util.MediaFileRules.isTvWrapperFolder(folderName)
+        val isShowCandidate = depth > 0 && !isWrapper &&
+            !com.potflix.util.MediaFileRules.isIgnoredDirectory(folderName) &&
+            (
+                hasSeasonFolders ||
+                    hasEpisodeLikeFiles ||
+                    hasSeasonInsideQualityFolder ||
+                    (hasDirectEpisodes && !hasYear)
+            )
+
+        if (isShowCandidate) {
             processSeriesFolder(folderName, url, category, sourceKey)
-            Log.d("SyncWorker", "Indexed TV show candidate: $folderName ($url)")
+            Log.i(
+                "SyncWorker",
+                "TV_SERIES_DISCOVERED source=$sourceKey title=$folderName seasonsDirect=$hasSeasonFolders qualityWrapped=$hasSeasonInsideQualityFolder directVideos=$hasDirectEpisodes url=$url"
+            )
             return
         }
 
-        if (depth == 8) return
+        if (depth == 8) {
+            if (directories.isNotEmpty()) {
+                Log.w("SyncWorker", "TV_LIMIT_HIT reason=DEPTH_LIMIT depth=$depth remainingChildren=${directories.size} path=$url")
+            }
+            return
+        }
 
+        if (directories.size > 200) {
+            Log.w("SyncWorker", "TV_LIMIT_HIT reason=CHILD_CAP childCount=${directories.size} cap=200 path=$url")
+        }
         coroutineScope {
-            directories.filterNot { com.potflix.util.MediaFileRules.isIgnoredDirectory(it.name) }
-                .take(200).map { child ->
+            directories.take(200).map { child ->
                 async(Dispatchers.IO) {
                     crawlTvSource(
                         url = child.url,
