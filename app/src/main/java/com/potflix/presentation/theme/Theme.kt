@@ -41,7 +41,7 @@ private val WhiteColorScheme = lightColorScheme(
 
 @Composable
 fun PousheTheme(
-    mode: PousheThemeMode = PousheThemeMode.DARK,
+    mode: PousheThemeMode = PousheThemeMode.AMOLED,
     content: @Composable () -> Unit
 ) {
     val darkTheme = mode != PousheThemeMode.WHITE
