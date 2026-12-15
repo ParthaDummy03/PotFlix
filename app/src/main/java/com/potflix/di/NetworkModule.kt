@@ -33,9 +33,9 @@ object NetworkModule {
                 val requestBuilder = original.newBuilder().url(url)
                 chain.proceed(requestBuilder.build())
             }
+            // Keep request URLs out of logs because they contain the TMDB API key.
             .addInterceptor(HttpLoggingInterceptor().apply {
-                redactQueryParams("api_key")
-                level = HttpLoggingInterceptor.Level.BASIC
+                level = HttpLoggingInterceptor.Level.NONE
             })
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(15, TimeUnit.SECONDS)
