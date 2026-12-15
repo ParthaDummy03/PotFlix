@@ -347,7 +347,9 @@ class SyncWorker @AssistedInject constructor(
             return
         }
 
-        val directories = entries.filter { it.isDirectory }
+        val directories = entries.filter {
+            it.isDirectory && !com.potflix.util.MediaFileRules.isIgnoredDirectory(it.name)
+        }
         val hasSeasonFolders = directories.any {
             com.potflix.util.MediaFileRules.seasonNumber(it.name) != null
         }
