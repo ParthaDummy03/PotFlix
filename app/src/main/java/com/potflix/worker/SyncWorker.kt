@@ -218,16 +218,22 @@ class SyncWorker @AssistedInject constructor(
                         Log.i("SyncWorker", "SOURCE_START label=${root.label} url=${root.url}")
                         try {
                             val timeoutMs = if (root.deepTraversal) 360_000L else 180_000L
-                            val finished = withTimeoutOrNull(timeoutMs) {
-                                if (root.tv) crawlTvSource(root.url, root.category, 0, scraper, sourceKey = root.label)
-                                else crawlMovieSource(root.url, root.category, 0, scraper, sourceKey = root.label, deepTraversal = root.deepTraversal)
-                                true
-                            } ?: false
+                            val scanResult = withTimeoutOrNull(timeoutMs) {
+                                if (root.tv) {
+                                    crawlTvSource(root.url, root.category, 0, scraper, sourceKey = root.label)
+                                } else {
+                                    crawlMovieSource(root.url, root.category, 0, scraper, sourceKey = root.label, deepTraversal = root.deepTraversal)
+                                    true
+                                }
+                            }
                             val elapsedMs = (System.nanoTime() - sourceStartedAt) / 1_000_000L
                             val directories = (sourceDirectoryCounts[root.label]?.get() ?: 0) - directoriesBefore
                             val movies = (sourceMovieCounts[root.label]?.get() ?: 0) - moviesBefore
-                            if (!finished) Log.w("SyncWorker", "SOURCE_TIMEOUT label=${root.label} elapsedMs=$elapsedMs timeoutMs=$timeoutMs directories=$directories indexedMovies=$movies")
-                            else Log.i("SyncWorker", "SOURCE_FINISH label=${root.label} elapsedMs=$elapsedMs directories=$directories indexedMovies=$movies")
+                            when (scanResult) {
+                                null -> Log.w("SyncWorker", "SOURCE_TIMEOUT label=${root.label} elapsedMs=$elapsedMs timeoutMs=$timeoutMs directories=$directories indexedMovies=$movies")
+                                false -> Log.i("SyncWorker", "SOURCE_PAUSED label=${root.label} elapsedMs=$elapsedMs directories=$directories indexedMovies=$movies reason=CHECKPOINT_PENDING")
+                                true -> Log.i("SyncWorker", "SOURCE_FINISH label=${root.label} elapsedMs=$elapsedMs directories=$directories indexedMovies=$movies")
+                            }
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
