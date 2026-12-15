@@ -112,12 +112,12 @@ fun BottomNavBar(navController: NavController) {
                 androidx.compose.foundation.BorderStroke(
                     1.dp,
                     androidx.compose.ui.graphics.Brush.horizontalGradient(
-                        listOf(Color(0x668B5CF6), Color(0x66FFFFFF), Color(0x66FF3D81))
+                        listOf(Color(0x668B5CF6), com.potflix.presentation.theme.PousheGlassPalette.navigationBorder(com.potflix.presentation.theme.PousheThemeController.mode), Color(0x66FF3D81))
                     )
                 ),
                 RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
             ),
-        containerColor = Color(0x88232D45),
+        containerColor = com.potflix.presentation.theme.PousheGlassPalette.navigationSurface(com.potflix.presentation.theme.PousheThemeController.mode),
         contentColor = PotFlixRed,
         tonalElevation = 0.dp,
         windowInsets = WindowInsets.navigationBars
