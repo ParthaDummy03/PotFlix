@@ -31,7 +31,7 @@ class AppUpdateReceiver : BroadcastReceiver() {
             context.startActivity(settingsIntent)
             Toast.makeText(
                 context,
-                "Allow Poushe to install updates, then open the downloaded APK from Downloads.",
+                "Allow Poushe to install apps, then tap the completed download notification to install.",
                 Toast.LENGTH_LONG
             ).show()
             return
