@@ -45,7 +45,13 @@
    git checkout Poushe
    ```
 
-3. Configure your local Android SDK and required project properties. Keep API keys and other secrets out of version control.
+3. Configure your local Android SDK and TMDB API key. Add this line to the root `local.properties` file (the same file that contains `sdk.dir`):
+
+   ```properties
+   TMDB_API_KEY=your_tmdb_v3_api_key
+   ```
+
+   For GitHub Actions APK builds, add a repository Actions secret named `TMDB_API_KEY` under **Settings → Secrets and variables → Actions**. The key is never committed to the repository. Without it, the app still builds, but TMDB metadata requests are disabled.
 
 4. Build the debug APK:
 
