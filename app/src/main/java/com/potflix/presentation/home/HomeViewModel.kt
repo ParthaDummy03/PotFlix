@@ -10,6 +10,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.async
 import javax.inject.Inject
 import com.potflix.data.repository.WatchlistRepository
 import com.potflix.data.local.entity.LocalMovieEntity
@@ -141,40 +146,55 @@ class HomeViewModel @Inject constructor(
             
             // 2. Load all actual categories from the database
             repository.getCategories().onSuccess { dbCategories ->
-                val dynamicCategories = mutableListOf<Category>()
-                val dynamicCategoryMovies = mutableMapOf<String, List<Movie>>()
-                
-                // For each category, fetch its latest movies
-                dbCategories.forEach { category ->
-                    repository.getLatestMovies(category.id).onSuccess { moviesInCat ->
-                        if (moviesInCat.isNotEmpty()) {
-                            val items = moviesInCat.take(15)
-                            dynamicCategories.add(category)
-                            dynamicCategoryMovies[category.id] = items
-                            
-                            // Lazy fetch TMDB details for the row items
-                            items.forEach { movie ->
-                                launch {
-                                    repository.getMovieDetails(movie).onSuccess { detailedMovie ->
-                                        if (detailedMovie.poster != null) {
-                                            val currentMap = _categoryMovies.value.toMutableMap()
-                                            val currentList = currentMap[category.id]?.toMutableList() ?: return@launch
-                                            val index = currentList.indexOfFirst { it.url == movie.url }
-                                            if (index != -1) {
-                                                currentList[index] = detailedMovie
-                                                currentMap[category.id] = currentList
-                                                _categoryMovies.value = currentMap
-                                            }
-                                        }
+                val categorySemaphore = Semaphore(4)
+                val selectedCategories = dbCategories
+
+                // Query independent Room categories concurrently, with a small cap to
+                // avoid saturating SQLite on devices with a large source catalogue.
+                val loadedRows = coroutineScope {
+                    selectedCategories.map { category ->
+                        async {
+                            categorySemaphore.withPermit {
+                                val movies = repository.getLatestMovies(category.id)
+                                    .getOrDefault(emptyList())
+                                    .take(15)
+                                category to movies
+                            }
+                        }
+                    }.awaitAll()
+                }
+
+                val dynamicCategories = loadedRows
+                    .filter { it.second.isNotEmpty() }
+                    .map { it.first }
+                val dynamicCategoryMovies = loadedRows
+                    .filter { it.second.isNotEmpty() }
+                    .associate { (category, movies) -> category.id to movies }
+
+                _categories.value = dynamicCategories
+                _categoryMovies.value = dynamicCategoryMovies
+
+                // Enrich only the first few visible cards per row. Fetching TMDB data
+                // for every item in every category created hundreds of concurrent requests.
+                dynamicCategories.forEach { category ->
+                    dynamicCategoryMovies[category.id].orEmpty().take(3).forEach { movie ->
+                        launch {
+                            repository.getMovieDetails(movie).onSuccess { detailedMovie ->
+                                if (detailedMovie.poster != null) {
+                                    val currentMap = _categoryMovies.value.toMutableMap()
+                                    val currentList = currentMap[category.id]?.toMutableList()
+                                        ?: return@launch
+                                    val index = currentList.indexOfFirst { it.url == movie.url }
+                                    if (index >= 0) {
+                                        currentList[index] = detailedMovie
+                                        currentMap[category.id] = currentList
+                                        _categoryMovies.value = currentMap
                                     }
                                 }
                             }
                         }
                     }
                 }
-                
-                _categories.value = dynamicCategories
-                _categoryMovies.value = dynamicCategoryMovies
             }
 
             // Finish screen loading as soon as the local catalog query completes.
