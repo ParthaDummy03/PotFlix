@@ -76,7 +76,9 @@ class SearchViewModel @Inject constructor(
             repository.getCategories().onSuccess { _categories.value = it }
         }
         viewModelScope.launch {
-            repository.getGenres().onSuccess { _genres.value = it.ifEmpty { fallbackGenres } }
+            repository.getGenres()
+                .onSuccess { _genres.value = it.ifEmpty { fallbackGenres } }
+                .onFailure { _genres.value = fallbackGenres }
         }
         viewModelScope.launch {
             repository.getSearchYears().onSuccess { _years.value = it }
