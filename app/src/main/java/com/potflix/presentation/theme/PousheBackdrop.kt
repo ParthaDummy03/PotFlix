@@ -5,11 +5,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.unit.dp
 
 @Composable
 fun PousheBackdrop(
@@ -58,29 +55,5 @@ fun PousheBackdrop(
             center = Offset(size.width * 0.48f, size.height * 1.02f)
         )
 
-        // Separate glass treatment: white glass in light mode, stronger opaque glass in dark mode.
-        drawRoundRect(
-            brush = Brush.linearGradient(
-                colors = when (mode) { PousheThemeMode.WHITE -> listOf(Color(0xBFFFFFFF), Color(0x66FFFFFF), Color(0x55B9A7FF)); PousheThemeMode.DARK -> listOf(Color(0x4DFFFFFF), Color(0x26FFFFFF), Color(0x22B9A7FF)); PousheThemeMode.AMOLED -> listOf(Color.Transparent, Color.Transparent, Color.Transparent) },
-                start = Offset(size.width * 0.08f, size.height * 0.18f),
-                end = Offset(size.width * 0.82f, size.height * 0.62f)
-            ),
-            topLeft = Offset(size.width * 0.56f, size.height * 0.12f),
-            size = Size(size.width * 0.62f, size.height * 0.24f),
-            cornerRadius = androidx.compose.ui.geometry.CornerRadius(44f, 44f)
-        )
-        drawRoundRect(
-            color = when (mode) { PousheThemeMode.WHITE -> Color(0x99FFFFFF); PousheThemeMode.DARK -> Color(0x33FFFFFF); PousheThemeMode.AMOLED -> Color.Transparent },
-            topLeft = Offset(-size.width * 0.18f, size.height * 0.66f),
-            size = Size(size.width * 0.72f, size.height * 0.22f),
-            cornerRadius = androidx.compose.ui.geometry.CornerRadius(48f, 48f)
-        )
-        drawRoundRect(
-            color = when (mode) { PousheThemeMode.WHITE -> Color(0x99FFFFFF); PousheThemeMode.DARK -> Color(0x66FFFFFF); PousheThemeMode.AMOLED -> Color.Transparent },
-            topLeft = Offset(size.width * 0.56f, size.height * 0.12f),
-            size = Size(size.width * 0.62f, size.height * 0.24f),
-            cornerRadius = androidx.compose.ui.geometry.CornerRadius(44f, 44f),
-            style = Stroke(width = 1.dp.toPx())
-        )
     }
 }
