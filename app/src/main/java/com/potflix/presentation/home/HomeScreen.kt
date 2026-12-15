@@ -192,8 +192,8 @@ fun HomeScreen(
                 .background(
                     brush = Brush.verticalGradient(
                         colors = listOf(
-                            Color(0xE6252C3C),
-                            Color(0x99252C3C),
+                            Color(0x993C4968),
+                            Color(0x553C4968),
                             Color.Transparent
                         )
                     )
