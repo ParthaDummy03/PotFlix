@@ -1,8 +1,6 @@
 package com.potflix.presentation.navigation
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.automirrored.outlined.List
@@ -114,33 +112,25 @@ fun BottomNavBar(navController: NavController) {
                 androidx.compose.foundation.BorderStroke(
                     1.dp,
                     androidx.compose.ui.graphics.Brush.horizontalGradient(
-                        listOf(Color(0xFF8B5CF6), Color(0xFFFF3D81), Color(0xFFFFA34D))
+                        listOf(Color(0x668B5CF6), Color(0x66FFFFFF), Color(0x66FF3D81))
                     )
                 ),
                 RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
             ),
-        containerColor = Color(0xFF0A0A0A),
+        containerColor = Color(0xCC202638),
         contentColor = PotFlixRed,
         tonalElevation = 0.dp,
         windowInsets = WindowInsets.navigationBars
     ) {
         items.forEach { item ->
             val selected = currentRoute == item.route
-            val iconScale by animateFloatAsState(
-                targetValue = if (selected) 1.12f else 1f,
-                label = "navigationIconScale"
-            )
-
             NavigationBarItem(
                 alwaysShowLabel = true,
                 icon = {
                     Icon(
                         painter = androidx.compose.ui.res.painterResource(id = if (selected) item.selectedIcon else item.unselectedIcon),
                         contentDescription = item.label,
-                        modifier = Modifier.size(24.dp).graphicsLayer {
-                            scaleX = iconScale
-                            scaleY = iconScale
-                        }
+                        modifier = Modifier.size(24.dp)
                     )
                 },
                 label = {
