@@ -117,7 +117,7 @@ fun BottomNavBar(navController: NavController) {
                 ),
                 RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
             ),
-        containerColor = Color(0xCC202638),
+        containerColor = Color(0x88232D45),
         contentColor = PotFlixRed,
         tonalElevation = 0.dp,
         windowInsets = WindowInsets.navigationBars
