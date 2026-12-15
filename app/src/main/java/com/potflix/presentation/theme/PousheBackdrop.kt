@@ -32,7 +32,7 @@ fun PousheBackdrop(
         // Soft ambient color blooms keep the glass legible in each material mode.
         drawCircle(
             brush = Brush.radialGradient(
-                colors = listOf(if (mode == PousheThemeMode.WHITE) Color(0x667C5CFA) else Color(0x777C5CFA), Color(0x227C5CFA), Color.Transparent),
+                colors = listOf(if (mode == PousheThemeMode.AMOLED) Color.Transparent else if (mode == PousheThemeMode.WHITE) Color(0x667C5CFA) else Color(0x777C5CFA), if (mode == PousheThemeMode.AMOLED) Color.Transparent else Color(0x227C5CFA), Color.Transparent),
                 center = Offset(size.width * 0.08f, size.height * 0.16f),
                 radius = size.maxDimension * 0.72f
             ),
@@ -50,7 +50,7 @@ fun PousheBackdrop(
         )
         drawCircle(
             brush = Brush.radialGradient(
-                colors = listOf(Color(0x5538BDF8), Color.Transparent),
+                colors = if (mode == PousheThemeMode.AMOLED) listOf(Color.Transparent, Color.Transparent) else listOf(Color(0x5538BDF8), Color.Transparent),
                 center = Offset(size.width * 0.48f, size.height * 1.02f),
                 radius = size.maxDimension * 0.48f
             ),
@@ -61,7 +61,7 @@ fun PousheBackdrop(
         // Separate glass treatment: white glass in light mode, stronger opaque glass in dark mode.
         drawRoundRect(
             brush = Brush.linearGradient(
-                colors = when (mode) { PousheThemeMode.WHITE -> listOf(Color(0xBFFFFFFF), Color(0x66FFFFFF), Color(0x55B9A7FF)); PousheThemeMode.DARK -> listOf(Color(0x4DFFFFFF), Color(0x26FFFFFF), Color(0x22B9A7FF)); PousheThemeMode.AMOLED -> listOf(Color(0x331A1A1A), Color(0x1AFFFFFF), Color(0x221A1A1A)) },
+                colors = when (mode) { PousheThemeMode.WHITE -> listOf(Color(0xBFFFFFFF), Color(0x66FFFFFF), Color(0x55B9A7FF)); PousheThemeMode.DARK -> listOf(Color(0x4DFFFFFF), Color(0x26FFFFFF), Color(0x22B9A7FF)); PousheThemeMode.AMOLED -> listOf(Color.Transparent, Color.Transparent, Color.Transparent) },
                 start = Offset(size.width * 0.08f, size.height * 0.18f),
                 end = Offset(size.width * 0.82f, size.height * 0.62f)
             ),
@@ -70,13 +70,13 @@ fun PousheBackdrop(
             cornerRadius = androidx.compose.ui.geometry.CornerRadius(44f, 44f)
         )
         drawRoundRect(
-            color = when (mode) { PousheThemeMode.WHITE -> Color(0x99FFFFFF); PousheThemeMode.DARK -> Color(0x33FFFFFF); PousheThemeMode.AMOLED -> Color(0x1AFFFFFF) },
+            color = when (mode) { PousheThemeMode.WHITE -> Color(0x99FFFFFF); PousheThemeMode.DARK -> Color(0x33FFFFFF); PousheThemeMode.AMOLED -> Color.Transparent },
             topLeft = Offset(-size.width * 0.18f, size.height * 0.66f),
             size = Size(size.width * 0.72f, size.height * 0.22f),
             cornerRadius = androidx.compose.ui.geometry.CornerRadius(48f, 48f)
         )
         drawRoundRect(
-            color = when (mode) { PousheThemeMode.WHITE -> Color(0x99FFFFFF); PousheThemeMode.DARK -> Color(0x66FFFFFF); PousheThemeMode.AMOLED -> Color(0x99FFFFFF) },
+            color = when (mode) { PousheThemeMode.WHITE -> Color(0x99FFFFFF); PousheThemeMode.DARK -> Color(0x66FFFFFF); PousheThemeMode.AMOLED -> Color.Transparent },
             topLeft = Offset(size.width * 0.56f, size.height * 0.12f),
             size = Size(size.width * 0.62f, size.height * 0.24f),
             cornerRadius = androidx.compose.ui.geometry.CornerRadius(44f, 44f),
