@@ -46,7 +46,7 @@ fun TvSeriesScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF0A0A0A))
+            .background(Color.Transparent)
     ) {
         if (isLoading && categories.isEmpty()) {
             Box(modifier = Modifier.padding(top = 90.dp)) {
@@ -126,8 +126,8 @@ fun TvSeriesScreen(
                 .background(
                     brush = Brush.verticalGradient(
                         colors = listOf(
-                            Color.Black.copy(alpha = 0.95f),
-                            Color.Black.copy(alpha = 0.75f),
+                            Color(0xE6252C3C),
+                            Color(0x99252C3C),
                             Color.Transparent
                         )
                     )
