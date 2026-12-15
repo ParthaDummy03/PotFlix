@@ -178,7 +178,7 @@ class SettingsViewModel @Inject constructor(
             .addTag("PousheCatalogSync")
             .build()
         androidx.work.WorkManager.getInstance(application)
-            .enqueueUniqueWork("ManualSync", androidx.work.ExistingWorkPolicy.REPLACE, workRequest)
+            .enqueueUniqueWork("ManualSync", androidx.work.ExistingWorkPolicy.KEEP, workRequest)
     }
 
     private val _showRestartDialog = MutableStateFlow(false)
