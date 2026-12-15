@@ -386,6 +386,7 @@ class MovieRepositoryImpl @Inject constructor(
             val seasons = mutableListOf<Season>()
             // Season discovery and episode collection must use independent directory visits.
             visited.clear()
+            scannedDirectories = 0
             if (seasonFolders.isNotEmpty()) {
                 for ((seasonFolder, number) in seasonFolders) {
                     val videos = collectVideos(seasonFolder.url, 0)
