@@ -1,9 +1,9 @@
 {
   "versionCode": 20103,
   "versionName": "2.1.3",
-  "apkUrl": "https://github.com/ParthaDummy03/PotFlix/releases/latest/download/poushe-universal-release.apk",
-  "apkUrlArm64": "https://github.com/ParthaDummy03/PotFlix/releases/latest/download/poushe-arm64-v8a-release.apk",
-  "apkUrlArmV7": "https://github.com/ParthaDummy03/PotFlix/releases/latest/download/poushe-armeabi-v7a-release.apk",
-  "apkUrlUniversal": "https://github.com/ParthaDummy03/PotFlix/releases/latest/download/poushe-universal-release.apk",
+  "apkUrl": "https://github.com/ParthaDummy03/Poushe/releases/latest/download/poushe-universal-release.apk",
+  "apkUrlArm64": "https://github.com/ParthaDummy03/Poushe/releases/latest/download/poushe-arm64-v8a-release.apk",
+  "apkUrlArmV7": "https://github.com/ParthaDummy03/Poushe/releases/latest/download/poushe-armeabi-v7a-release.apk",
+  "apkUrlUniversal": "https://github.com/ParthaDummy03/Poushe/releases/latest/download/poushe-universal-release.apk",
   "releaseNotes": "Poushe v2.1.3"
 }
