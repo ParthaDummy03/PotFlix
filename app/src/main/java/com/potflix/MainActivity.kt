@@ -42,6 +42,7 @@ class MainActivity : ComponentActivity() {
         }
         super.onCreate(savedInstanceState)
         scheduleCatalogSync()
+        com.potflix.presentation.theme.PousheThemeController.initialize(this)
         WorkManager.getInstance(this)
             .getWorkInfosByTagLiveData("PousheCatalogSync")
             .observe(this) { workInfos ->
@@ -60,9 +61,10 @@ class MainActivity : ComponentActivity() {
             }
 
         setContent {
-            PousheTheme {
+            val themeMode = com.potflix.presentation.theme.PousheThemeController.mode
+            PousheTheme(mode = themeMode) {
                 Box(modifier = Modifier.fillMaxSize()) {
-                PousheBackdrop(Modifier.matchParentSize())
+                PousheBackdrop(mode = themeMode, modifier = Modifier.matchParentSize())
                 val navController = rememberNavController()
                 val isTv = remember { com.potflix.util.TvUtils.isTelevision(this@MainActivity) }
                 // Server discovery is managed from Settings > Content Server.
