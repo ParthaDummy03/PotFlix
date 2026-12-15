@@ -25,6 +25,7 @@ import androidx.navigation.compose.rememberNavController
 import com.potflix.presentation.navigation.BottomNavBar
 import com.potflix.presentation.navigation.PotFlixNavGraph
 import com.potflix.presentation.theme.PousheTheme
+import com.potflix.presentation.theme.PousheBackdrop
 import dagger.hilt.android.AndroidEntryPoint
 
 @AndroidEntryPoint
@@ -60,6 +61,8 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             PousheTheme {
+                Box(modifier = Modifier.fillMaxSize()) {
+                PousheBackdrop(Modifier.matchParentSize())
                 val navController = rememberNavController()
                 val isTv = remember { com.potflix.util.TvUtils.isTelevision(this@MainActivity) }
                 // Server discovery is managed from Settings > Content Server.
@@ -71,7 +74,7 @@ class MainActivity : ComponentActivity() {
                         com.potflix.presentation.navigation.TvSideNavRail(navController = navController)
                         Surface(
                             modifier = Modifier.fillMaxSize(),
-                            color = MaterialTheme.colorScheme.background
+                            color = androidx.compose.ui.graphics.Color.Transparent
                         ) {
                             PotFlixNavGraph(
                                 navController = navController,
@@ -82,6 +85,7 @@ class MainActivity : ComponentActivity() {
                 } else {
                     // Mobile Layout: Bottom Nav Bar
                     Scaffold(
+                        containerColor = androidx.compose.ui.graphics.Color.Transparent,
                         bottomBar = {
                             Column {
                                 SyncProgressBanner(syncWorkInfo.value)
@@ -93,7 +97,7 @@ class MainActivity : ComponentActivity() {
                             modifier = Modifier
                                 .fillMaxSize()
                                 .padding(bottom = innerPadding.calculateBottomPadding()),
-                            color = MaterialTheme.colorScheme.background
+                            color = androidx.compose.ui.graphics.Color.Transparent
                         ) {
                             PotFlixNavGraph(
                                 navController = navController,
@@ -101,6 +105,7 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                     }
+                }
                 }
             }
         }
