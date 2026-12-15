@@ -35,7 +35,7 @@
 1. Clone the repository:
 
    ```bash
-   git clone https://github.com/ParthaDummy03/PotFlix.git
+   git clone https://github.com/ParthaDummy03/Poushe.git
    cd PotFlix
    ```
 
