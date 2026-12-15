@@ -68,7 +68,11 @@ class SearchViewModel @Inject constructor(
         }
         viewModelScope.launch {
             repository.getCategories().onSuccess { _categories.value = it }
+        }
+        viewModelScope.launch {
             repository.getGenres().onSuccess { _genres.value = it }
+        }
+        viewModelScope.launch {
             repository.getSearchYears().onSuccess { _years.value = it }
         }
         _searchQuery
@@ -132,7 +136,6 @@ class SearchViewModel @Inject constructor(
             if (query.isBlank() && _selectedYear.value == null && _selectedCategory.value == null && _selectedGenre.value == null) {
                 _allResults.value = emptyList()
                 _searchResults.value = emptyList()
-                _years.value = emptyList()
                 _isLoading.value = false
                 return@launch
             }
