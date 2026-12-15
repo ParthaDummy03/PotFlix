@@ -373,8 +373,7 @@ class SettingsViewModel @Inject constructor(
 
             // 2. Fallback to update.json (checking android branch then main)
             val updateUrls = listOf(
-                "https://raw.githubusercontent.com/ParthaDummy03/PotFlix/android/update.json",
-                "https://raw.githubusercontent.com/ParthaDummy03/PotFlix/main/update.json"
+                "https://raw.githubusercontent.com/ParthaDummy03/PotFlix/Poushe/update.json"
             )
 
             for (updateUrl in updateUrls) {
