@@ -27,6 +27,19 @@ import com.potflix.data.local.entity.PreCrawledMovie
 import com.potflix.util.DirectoryUrlNormalizer
 
 
+private data class TvScanNode(
+    val url: String,
+    val folderName: String,
+    val depth: Int,
+    var emptyAttempts: Int = 0
+)
+
+private data class TvScanCheckpoint(
+    val rootUrl: String,
+    val pending: MutableList<TvScanNode>,
+    val visited: MutableSet<String>
+)
+
 @HiltWorker
 class SyncWorker @AssistedInject constructor(
     @Assisted context: Context,
@@ -371,92 +384,150 @@ class SyncWorker @AssistedInject constructor(
         folderName: String = url.trimEnd('/').substringAfterLast('/').ifBlank { category },
         sourceKey: String = category
     ) {
-        val normalizedKey = "$category|${DirectoryUrlNormalizer.key(url)}"
-        if (depth > 8) {
-            Log.w("SyncWorker", "TV_LIMIT_HIT reason=DEPTH_LIMIT depth=$depth path=$url")
-            return
-        }
-        if (!visitedTvDirectories.add(normalizedKey)) return
-        val count = sourceDirectoryCounts.computeIfAbsent(sourceKey) {
-            java.util.concurrent.atomic.AtomicInteger()
-        }.incrementAndGet()
-        if (count > maxDirectoriesPerSource) {
-            Log.w("SyncWorker", "TV_LIMIT_HIT reason=DIR_LIMIT count=$count path=$url")
-            return
+        val prefs = applicationContext.getSharedPreferences("tv_scan_checkpoints", Context.MODE_PRIVATE)
+        val checkpointId = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(sourceKey.toByteArray(Charsets.UTF_8))
+            .take(8)
+            .joinToString("") { "%02x".format(it) }
+        val checkpointKey = "source_$checkpointId"
+        val checkpointType = object : TypeToken<TvScanCheckpoint>() {}.type
+        val checkpoint = prefs.getString(checkpointKey, null)?.let { saved ->
+            runCatching { Gson().fromJson<TvScanCheckpoint>(saved, checkpointType) }.getOrNull()
+        }?.takeIf { it.rootUrl == url }
+            ?: TvScanCheckpoint(
+                rootUrl = url,
+                pending = mutableListOf(TvScanNode(url, folderName, depth)),
+                visited = mutableSetOf()
+            )
+
+        fun saveCheckpoint() {
+            if (checkpoint.pending.isEmpty()) {
+                prefs.edit().remove(checkpointKey).commit()
+            } else {
+                prefs.edit().putString(checkpointKey, Gson().toJson(checkpoint)).commit()
+            }
         }
 
-        val entries = scrapeTvDirectory(scraper, url, sourceKey)
-        if (entries.isEmpty()) {
-            Log.w("SyncWorker", "TV_DIR_EMPTY_OR_FAILED source=$sourceKey path=$url")
-            return
-        }
+        val maxDepth = 12
+        val maxDirectoriesThisRun = maxDirectoriesPerSource
+        var processedThisRun = 0
 
-        val directories = entries.filter {
-            it.isDirectory && !com.potflix.util.MediaFileRules.isIgnoredDirectory(it.name)
-        }
-        val hasSeasonFolders = directories.any {
-            com.potflix.util.MediaFileRules.seasonNumber(it.name) != null
-        }
-        val hasDirectEpisodes = entries.any { it.isVideo }
-        val hasEpisodeLikeFiles = entries.any {
-            it.isVideo && com.potflix.util.MediaFileRules.episodeNumber(it.name) != null
-        }
-        val hasSeasonInsideQualityFolder = directories
-            .filter { com.potflix.util.MediaFileRules.isQualityFolder(it.name) }
-            .any { qualityFolder ->
-                val qualityEntries = scrapeTvDirectory(scraper, qualityFolder.url, sourceKey)
-                qualityEntries.any { child ->
-                    child.isDirectory &&
-                        com.potflix.util.MediaFileRules.seasonNumber(child.name) != null
-                } || qualityEntries.any { child ->
-                    child.isVideo &&
-                        com.potflix.util.MediaFileRules.episodeNumber(child.name) != null
+        while (checkpoint.pending.isNotEmpty() && processedThisRun < maxDirectoriesThisRun) {
+            val node = checkpoint.pending.first()
+            val normalizedKey = "$category|${DirectoryUrlNormalizer.key(node.url)}"
+            if (node.depth > maxDepth) {
+                Log.w("SyncWorker", "TV_LIMIT_HIT reason=DEPTH_LIMIT depth=${node.depth} path=${node.url}")
+                checkpoint.visited.add(normalizedKey)
+                checkpoint.pending.removeAt(0)
+                saveCheckpoint()
+                continue
+            }
+            if (normalizedKey in checkpoint.visited) {
+                checkpoint.pending.removeAt(0)
+                saveCheckpoint()
+                continue
+            }
+
+            val entries = scrapeTvDirectory(scraper, node.url, sourceKey)
+            if (entries.isEmpty()) {
+                node.emptyAttempts++
+                if (node.emptyAttempts < 3) {
+                    // Keep uncertain empty responses queued; a later WorkManager run retries them.
+                    saveCheckpoint()
+                    Log.w(
+                        "SyncWorker",
+                        "TV_SCAN_PAUSED reason=EMPTY_OR_FAILED source=$sourceKey attempt=${node.emptyAttempts}/3 pending=${checkpoint.pending.size} path=${node.url}"
+                    )
+                    break
                 }
+                Log.w("SyncWorker", "TV_DIR_SKIPPED reason=EMPTY_AFTER_RETRIES source=$sourceKey path=${node.url}")
+                checkpoint.visited.add(normalizedKey)
+                checkpoint.pending.removeAt(0)
+                saveCheckpoint()
+                processedThisRun++
+                continue
             }
 
-        val hasYear = Regex("(?i).*\\b(19|20)\\d{2}\\b.*").matches(folderName)
-        val isWrapper = com.potflix.util.MediaFileRules.isTvWrapperFolder(folderName)
-        val isShowCandidate = depth > 0 && !isWrapper &&
-            !com.potflix.util.MediaFileRules.isIgnoredDirectory(folderName) &&
-            (
-                hasSeasonFolders ||
-                    hasEpisodeLikeFiles ||
-                    hasSeasonInsideQualityFolder ||
-                    (hasDirectEpisodes && !hasYear)
-            )
-
-        if (isShowCandidate) {
-            processSeriesFolder(folderName, url, category, sourceKey)
-            Log.i(
-                "SyncWorker",
-                "TV_SERIES_DISCOVERED source=$sourceKey title=$folderName seasonsDirect=$hasSeasonFolders qualityWrapped=$hasSeasonInsideQualityFolder directVideos=$hasDirectEpisodes url=$url"
-            )
-            return
-        }
-
-        if (depth == 8) {
-            if (directories.isNotEmpty()) {
-                Log.w("SyncWorker", "TV_LIMIT_HIT reason=DEPTH_LIMIT depth=$depth remainingChildren=${directories.size} path=$url")
+            val directories = entries.filter {
+                it.isDirectory && !com.potflix.util.MediaFileRules.isIgnoredDirectory(it.name)
             }
-            return
-        }
+            val hasSeasonFolders = directories.any {
+                com.potflix.util.MediaFileRules.seasonNumber(it.name) != null
+            }
+            val hasDirectEpisodes = entries.any { it.isVideo }
+            val hasEpisodeLikeFiles = entries.any {
+                it.isVideo && com.potflix.util.MediaFileRules.episodeNumber(it.name) != null
+            }
+            val hasSeasonInsideQualityFolder = directories
+                .filter { com.potflix.util.MediaFileRules.isQualityFolder(it.name) }
+                .any { qualityFolder ->
+                    val qualityEntries = scrapeTvDirectory(scraper, qualityFolder.url, sourceKey)
+                    qualityEntries.any { child ->
+                        child.isDirectory &&
+                            com.potflix.util.MediaFileRules.seasonNumber(child.name) != null
+                    } || qualityEntries.any { child ->
+                        child.isVideo &&
+                            com.potflix.util.MediaFileRules.episodeNumber(child.name) != null
+                    }
+                }
 
-        if (directories.size > 200) {
-            Log.w("SyncWorker", "TV_LIMIT_HIT reason=CHILD_CAP childCount=${directories.size} cap=200 path=$url")
-        }
-        coroutineScope {
-            directories.take(200).map { child ->
-                async(Dispatchers.IO) {
-                    crawlTvSource(
-                        url = child.url,
-                        category = category,
-                        depth = depth + 1,
-                        scraper = scraper,
-                        folderName = child.name,
-                        sourceKey = sourceKey
+            val hasYear = Regex("(?i).*\\b(19|20)\\d{2}\\b.*").matches(node.folderName)
+            val isWrapper = com.potflix.util.MediaFileRules.isTvWrapperFolder(node.folderName)
+            val isShowCandidate = node.depth > 0 && !isWrapper &&
+                !com.potflix.util.MediaFileRules.isIgnoredDirectory(node.folderName) &&
+                (
+                    hasSeasonFolders ||
+                        hasEpisodeLikeFiles ||
+                        hasSeasonInsideQualityFolder ||
+                        (hasDirectEpisodes && !hasYear)
+                )
+
+            if (isShowCandidate) {
+                processSeriesFolder(node.folderName, node.url, category, sourceKey)
+                Log.i(
+                    "SyncWorker",
+                    "TV_SERIES_DISCOVERED source=$sourceKey title=${node.folderName} seasonsDirect=$hasSeasonFolders qualityWrapped=$hasSeasonInsideQualityFolder directVideos=$hasDirectEpisodes url=${node.url}"
+                )
+            } else if (node.depth < maxDepth) {
+                val queued = checkpoint.pending
+                    .drop(1)
+                    .map { "$category|${DirectoryUrlNormalizer.key(it.url)}" }
+                    .toHashSet()
+                for (child in directories) {
+                    val childKey = "$category|${DirectoryUrlNormalizer.key(child.url)}"
+                    if (childKey !in checkpoint.visited && childKey !in queued) {
+                        checkpoint.pending.add(TvScanNode(child.url, child.name, node.depth + 1))
+                        queued.add(childKey)
+                    }
+                }
+                if (directories.isNotEmpty()) {
+                    Log.d(
+                        "SyncWorker",
+                        "TV_SCAN_QUEUED source=$sourceKey children=${directories.size} pending=${checkpoint.pending.size} path=${node.url}"
                     )
                 }
-            }.awaitAll()
+            } else if (directories.isNotEmpty()) {
+                Log.w("SyncWorker", "TV_LIMIT_HIT reason=DEPTH_LIMIT depth=${node.depth} remainingChildren=${directories.size} path=${node.url}")
+            }
+
+            checkpoint.visited.add(normalizedKey)
+            checkpoint.pending.removeAt(0)
+            saveCheckpoint()
+            processedThisRun++
+            sourceDirectoryCounts.computeIfAbsent(sourceKey) {
+                java.util.concurrent.atomic.AtomicInteger()
+            }.incrementAndGet()
+        }
+
+        if (checkpoint.pending.isNotEmpty()) {
+            saveCheckpoint()
+            Log.i(
+                "SyncWorker",
+                "TV_SCAN_PAUSED reason=RUN_BUDGET source=$sourceKey processed=$processedThisRun pending=${checkpoint.pending.size}"
+            )
+        } else {
+            saveCheckpoint()
+            Log.i("SyncWorker", "TV_SCAN_COMPLETE source=$sourceKey processed=$processedThisRun")
         }
     }
 
