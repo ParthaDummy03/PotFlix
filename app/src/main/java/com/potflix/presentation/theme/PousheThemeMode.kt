@@ -47,7 +47,7 @@ object PousheGlassPalette {
 
     fun navigationSurface(mode: PousheThemeMode): Color = when (mode) {
         PousheThemeMode.WHITE -> Color(0xDDFBFCFF)
-        PousheThemeMode.DARK -> Color(0x66303B55)
+        PousheThemeMode.DARK -> Color(0x4D303B55)
         PousheThemeMode.AMOLED -> Color.Black
     }
 
