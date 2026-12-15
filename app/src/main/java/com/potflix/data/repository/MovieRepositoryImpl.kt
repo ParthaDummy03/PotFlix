@@ -320,15 +320,16 @@ class MovieRepositoryImpl @Inject constructor(
                 val directories = entries.filter {
                     it.isDirectory && !com.potflix.util.MediaFileRules.isIgnoredDirectory(it.name)
                 }
-                val directSeasons = directories.mapNotNull { folder ->
-                    com.potflix.util.MediaFileRules.seasonNumber(folder.name)?.let { folder to it }
-                }
-                if (directSeasons.isNotEmpty()) return directSeasons
-
                 val discovered = mutableListOf<Pair<com.potflix.data.remote.ScrapedEntry, Int>>()
                 for (folder in directories) {
-                    if (scannedDirectories >= maxDirectories) break
-                    discovered.addAll(findSeasonFolders(folder.url, depth + 1))
+                    val number = com.potflix.util.MediaFileRules.seasonNumber(folder.name)
+                    if (number != null) {
+                        discovered.add(folder to number)
+                    } else if (depth < maxDepth && scannedDirectories < maxDirectories) {
+                        // Continue through sibling/wrapper folders even when this directory
+                        // also contains a season folder; otherwise nested seasons are missed.
+                        discovered.addAll(findSeasonFolders(folder.url, depth + 1))
+                    }
                 }
                 return discovered
             }
@@ -344,7 +345,9 @@ class MovieRepositoryImpl @Inject constructor(
 
                 val nestedVideos = mutableListOf<com.potflix.data.remote.ScrapedEntry>()
                 for (folder in entries.filter {
-                    it.isDirectory && !com.potflix.util.MediaFileRules.isIgnoredDirectory(it.name)
+                    it.isDirectory &&
+                        !com.potflix.util.MediaFileRules.isIgnoredDirectory(it.name) &&
+                        com.potflix.util.MediaFileRules.seasonNumber(it.name) == null
                 }) {
                     if (scannedDirectories >= maxDirectories) break
                     nestedVideos.addAll(collectVideos(folder.url, depth + 1))
@@ -356,7 +359,7 @@ class MovieRepositoryImpl @Inject constructor(
 
             val seasonFolders = findSeasonFolders(url, 0)
                 .distinctBy { com.potflix.util.DirectoryUrlNormalizer.key(it.first.url) }
-                .sortedBy { it.second }
+                .sortedWith(compareBy<Pair<com.potflix.data.remote.ScrapedEntry, Int>> { it.second }.thenBy { it.first.name })
 
             suspend fun toEpisodes(
                 videos: List<com.potflix.data.remote.ScrapedEntry>,
@@ -383,39 +386,48 @@ class MovieRepositoryImpl @Inject constructor(
                     )
                 }.sortedWith(compareBy<Episode> { it.number ?: Int.MAX_VALUE }.thenBy { it.title })
 
-            val seasons = mutableListOf<Season>()
-            // Season discovery and episode collection must use independent directory visits.
+            val seasonsByNumber = linkedMapOf<Int, Season>()
             visited.clear()
             scannedDirectories = 0
-            if (seasonFolders.isNotEmpty()) {
-                for ((seasonFolder, number) in seasonFolders) {
-                    val videos = collectVideos(seasonFolder.url, 0)
-                    val episodes = toEpisodes(videos, number)
-                    if (episodes.isNotEmpty()) {
-                        seasons.add(
-                            Season(
-                                name = seasonFolder.name,
-                                number = number,
-                                episodes = episodes
-                            )
-                        )
-                    }
-                    android.util.Log.d(
-                        "MovieRepositoryImpl",
-                        "TV_SEASON_SCAN name=${seasonFolder.name} number=$number episodes=${episodes.size}"
+            for ((seasonFolder, number) in seasonFolders) {
+                if (scannedDirectories >= maxDirectories) break
+                val episodes = toEpisodes(collectVideos(seasonFolder.url, 0), number)
+                if (episodes.isNotEmpty()) {
+                    val existing = seasonsByNumber[number]
+                    seasonsByNumber[number] = Season(
+                        name = existing?.name ?: seasonFolder.name,
+                        number = number,
+                        episodes = (existing?.episodes.orEmpty() + episodes)
+                            .distinctBy { com.potflix.util.DirectoryUrlNormalizer.key(it.url) }
+                            .sortedWith(compareBy<Episode> { it.number ?: Int.MAX_VALUE }.thenBy { it.title })
                     )
                 }
-            } else {
-                val videos = collectVideos(url, 0)
-                val episodes = toEpisodes(videos, 1)
-                if (episodes.isNotEmpty()) {
-                    seasons.add(Season(name = "Season 1", number = 1, episodes = episodes))
-                }
+                android.util.Log.d(
+                    "MovieRepositoryImpl",
+                    "TV_SEASON_SCAN name=${seasonFolder.name} number=$number episodes=${episodes.size}"
+                )
             }
 
+            // Some hosts place episode files beside the season folders or inside
+            // non-season wrapper folders. Preserve those files as Season 1.
+            visited.clear()
+            scannedDirectories = 0
+            val rootVideos = toEpisodes(collectVideos(url, 0), 1)
+            if (rootVideos.isNotEmpty()) {
+                val existing = seasonsByNumber[1]
+                seasonsByNumber[1] = Season(
+                    name = existing?.name ?: "Season 1",
+                    number = 1,
+                    episodes = (existing?.episodes.orEmpty() + rootVideos)
+                        .distinctBy { com.potflix.util.DirectoryUrlNormalizer.key(it.url) }
+                        .sortedWith(compareBy<Episode> { it.number ?: Int.MAX_VALUE }.thenBy { it.title })
+                )
+            }
+
+            val seasons = seasonsByNumber.values.sortedBy { it.number }
             android.util.Log.i(
                 "MovieRepositoryImpl",
-                "TV_SERIES_SCAN url=$url seasons=${seasons.size} episodes=${seasons.sumOf { it.episodes.size }} directories=$scannedDirectories"
+                "TV_SERIES_SCAN url=$url seasons=${seasons.size} episodes=${seasons.sumOf { it.episodes.size }} directories=$scannedDirectories seasonFolders=${seasonFolders.size}"
             )
             Result.success(seasons)
         } catch (e: kotlinx.coroutines.CancellationException) {
