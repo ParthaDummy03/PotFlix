@@ -36,7 +36,7 @@
 
    ```bash
    git clone https://github.com/ParthaDummy03/Poushe.git
-   cd PotFlix
+   cd Poushe
    ```
 
 2. Check out the development branch:
