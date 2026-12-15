@@ -306,7 +306,7 @@ class SettingsViewModel @Inject constructor(
 
             // 1. Try querying GitHub Releases API for the latest published release
             try {
-                val ghUrl = "https://api.github.com/repos/ReduanNurLabid/PotFlix/releases/latest"
+                val ghUrl = "https://api.github.com/repos/ParthaDummy03/PotFlix/releases/latest"
                 val ghRequest = okhttp3.Request.Builder()
                     .url(ghUrl)
                     .header("Accept", "application/vnd.github.v3+json")
@@ -348,7 +348,7 @@ class SettingsViewModel @Inject constructor(
                             }
 
                             val resolvedApkUrl = arm64Url ?: armV7Url ?: universalUrl ?: defaultApkUrl
-                                ?: "https://github.com/ReduanNurLabid/PotFlix/releases/latest"
+                                ?: "https://github.com/ParthaDummy03/PotFlix/releases/latest"
 
                             val update = AppUpdate(
                                 versionCode = parseVersionCode(tagName),
@@ -373,8 +373,8 @@ class SettingsViewModel @Inject constructor(
 
             // 2. Fallback to update.json (checking android branch then main)
             val updateUrls = listOf(
-                "https://raw.githubusercontent.com/ReduanNurLabid/PotFlix/android/update.json",
-                "https://raw.githubusercontent.com/ReduanNurLabid/PotFlix/main/update.json"
+                "https://raw.githubusercontent.com/ParthaDummy03/PotFlix/android/update.json",
+                "https://raw.githubusercontent.com/ParthaDummy03/PotFlix/main/update.json"
             )
 
             for (updateUrl in updateUrls) {
@@ -429,6 +429,23 @@ class SettingsViewModel @Inject constructor(
         }
     }
     
+    fun downloadUpdate(update: AppUpdate) {
+        try {
+            val request = android.app.DownloadManager.Request(android.net.Uri.parse(update.getDownloadUrlForDevice()))
+                .setTitle("Poushe v${update.versionName}")
+                .setDescription("Downloading Poushe update")
+                .setMimeType("application/vnd.android.package-archive")
+                .setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                .setDestinationInExternalFilesDir(application, android.os.Environment.DIRECTORY_DOWNLOADS, "poushe-update.apk")
+            val manager = application.getSystemService(Context.DOWNLOAD_SERVICE) as android.app.DownloadManager
+            manager.enqueue(request)
+            _updateAvailable.value = null
+            _toastMessage.value = "Update download started. Android will notify you when it finishes."
+        } catch (e: Exception) {
+            _toastMessage.value = "Update download failed: ${e.message ?: "Unknown error"}"
+        }
+    }
+
     fun dismissUpdateDialog() {
         _updateAvailable.value = null
     }
