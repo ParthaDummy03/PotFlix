@@ -384,6 +384,8 @@ class MovieRepositoryImpl @Inject constructor(
                 }.sortedWith(compareBy<Episode> { it.number ?: Int.MAX_VALUE }.thenBy { it.title })
 
             val seasons = mutableListOf<Season>()
+            // Season discovery and episode collection must use independent directory visits.
+            visited.clear()
             if (seasonFolders.isNotEmpty()) {
                 for ((seasonFolder, number) in seasonFolders) {
                     val videos = collectVideos(seasonFolder.url, 0)
