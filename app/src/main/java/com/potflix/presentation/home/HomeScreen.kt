@@ -191,11 +191,7 @@ fun HomeScreen(
                 .fillMaxWidth()
                 .background(
                     brush = Brush.verticalGradient(
-                        colors = listOf(
-                            Color(0x993C4968),
-                            Color(0x553C4968),
-                            Color.Transparent
-                        )
+                        colors = com.potflix.presentation.theme.PousheGlassPalette.headerGradient(com.potflix.presentation.theme.PousheThemeController.mode)
                     )
                 )
                 .statusBarsPadding()
@@ -219,7 +215,7 @@ fun HomeScreen(
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "Poushe",
-                        color = Color.White,
+                        color = com.potflix.presentation.theme.PousheGlassPalette.headerContent(com.potflix.presentation.theme.PousheThemeController.mode),
                         fontSize = 26.sp,
                         fontWeight = FontWeight.ExtraBold,
                         letterSpacing = 0.2.sp
@@ -235,7 +231,7 @@ fun HomeScreen(
                         Icon(
                             imageVector = Icons.Default.Search,
                             contentDescription = "Search",
-                            tint = Color.White,
+                            tint = com.potflix.presentation.theme.PousheGlassPalette.headerContent(com.potflix.presentation.theme.PousheThemeController.mode),
                             modifier = Modifier.size(32.dp)
                         )
                     }
@@ -258,7 +254,7 @@ fun HomeScreen(
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = syncProgress,
-                        color = Color.White.copy(alpha = 0.8f),
+                        color = com.potflix.presentation.theme.PousheGlassPalette.headerContent(com.potflix.presentation.theme.PousheThemeController.mode).copy(alpha = 0.8f),
                         fontSize = 12.sp
                     )
                 }
