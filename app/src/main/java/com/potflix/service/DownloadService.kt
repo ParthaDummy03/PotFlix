@@ -133,7 +133,7 @@ class DownloadService : Service() {
                 // Never append that full response to a partial file.
                 if (downloadedBytes > 0 && response.code != 206) {
                     downloadedBytes = 0L
-                    file.setLength(0L)
+                    RandomAccessFile(file, "rw").use { it.setLength(0L) }
                 }
 
                 val contentType = response.header("Content-Type")
