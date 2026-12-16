@@ -134,10 +134,39 @@ object PotFlixMigrations {
 
             db.execSQL("DROP TABLE movies_legacy")
 
-            db.execSQL("ALTER TABLE downloads ADD COLUMN totalBytes INTEGER NOT NULL DEFAULT 0")
-            db.execSQL("ALTER TABLE downloads ADD COLUMN bytesDownloaded INTEGER NOT NULL DEFAULT 0")
-            db.execSQL("ALTER TABLE downloads ADD COLUMN speedBytesPerSecond INTEGER NOT NULL DEFAULT 0")
-            db.execSQL("ALTER TABLE downloads ADD COLUMN etaSeconds INTEGER NOT NULL DEFAULT 0")
+            db.execSQL(
+                """
+                CREATE TABLE downloads_new (
+                    downloadId INTEGER NOT NULL,
+                    title TEXT NOT NULL,
+                    streamUrl TEXT NOT NULL,
+                    localUri TEXT,
+                    poster TEXT,
+                    status INTEGER NOT NULL,
+                    progress INTEGER NOT NULL,
+                    totalBytes INTEGER NOT NULL,
+                    bytesDownloaded INTEGER NOT NULL,
+                    speedBytesPerSecond INTEGER NOT NULL,
+                    etaSeconds INTEGER NOT NULL,
+                    timestamp INTEGER NOT NULL,
+                    PRIMARY KEY(downloadId)
+                )
+                """.trimIndent()
+            )
+            db.execSQL(
+                """
+                INSERT INTO downloads_new (
+                    downloadId, title, streamUrl, localUri, poster, status, progress,
+                    totalBytes, bytesDownloaded, speedBytesPerSecond, etaSeconds, timestamp
+                )
+                SELECT
+                    downloadId, title, streamUrl, localUri, poster, status, progress,
+                    0, 0, 0, 0, timestamp
+                FROM downloads
+                """.trimIndent()
+            )
+            db.execSQL("DROP TABLE downloads")
+            db.execSQL("ALTER TABLE downloads_new RENAME TO downloads")
         }
     }
 
