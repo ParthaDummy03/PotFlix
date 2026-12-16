@@ -28,6 +28,7 @@ object DatabaseModule {
                 PotFlixMigrations.MIGRATION_10_12,
                 PotFlixMigrations.MIGRATION_11_12
             )
+            .fallbackToDestructiveMigrationFrom(6, 7, 8, 9)
             .build()
     }
 
