@@ -264,10 +264,12 @@ class DownloadService : Service() {
                 }
             } finally {
                 activeCalls.remove(id)
-                activeDownloads.remove(id)
-                // Pause/cancel cleanup runs after join(); do not destroy the service
-                // before that cleanup has persisted the final download state.
-                if (isActive) checkStopSelf()
+                // A cancelled job stays registered until pause/cancel has persisted
+                // its final state, preventing an immediate resume from racing cleanup.
+                if (isActive) {
+                    activeDownloads.remove(id)
+                    checkStopSelf()
+                }
             }
         }
         activeDownloads[id] = job
@@ -284,6 +286,7 @@ class DownloadService : Service() {
             if (entity != null) {
                 localDownloadDao.update(entity.copy(status = STATUS_PAUSED, speedBytesPerSecond = 0, etaSeconds = 0))
             }
+            if (job != null) activeDownloads.remove(id, job)
             checkStopSelf()
         }
     }
@@ -310,6 +313,7 @@ class DownloadService : Service() {
                     legacyFile.delete()
                 }
             }
+            if (job != null) activeDownloads.remove(id, job)
             checkStopSelf()
         }
     }
