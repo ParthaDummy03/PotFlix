@@ -144,9 +144,17 @@ fun VlcVideoPlayer(
     val playEpisode: (String, String) -> Unit = { newStreamUrl, newTitle ->
         // Save current progress before switching
         movieRepository?.let { repo ->
+            val previousStreamUrl = currentStreamUrlState
+            val previousPosition = mediaPlayer.time
+            val previousDuration = mediaPlayer.length
             @OptIn(kotlinx.coroutines.DelicateCoroutinesApi::class)
             kotlinx.coroutines.GlobalScope.launch(Dispatchers.IO) {
-                repo.updateWatchProgress(movieUrl, currentStreamUrlState, mediaPlayer.time, mediaPlayer.length)
+                repo.updateWatchProgress(
+                    movieUrl,
+                    previousStreamUrl,
+                    previousPosition,
+                    previousDuration
+                )
             }
         }
         currentStreamUrl = newStreamUrl
