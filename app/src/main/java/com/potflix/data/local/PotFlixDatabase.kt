@@ -21,7 +21,7 @@ import com.potflix.data.local.dao.MovieDao
         com.potflix.data.local.entity.MovieGenreCrossRef::class
     ],
     version = 12,
-    exportSchema = false
+    exportSchema = true
 )
 abstract class PotFlixDatabase : RoomDatabase() {
     abstract val localMovieDao: LocalMovieDao
