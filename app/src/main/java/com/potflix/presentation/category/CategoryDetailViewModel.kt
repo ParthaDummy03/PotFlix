@@ -9,6 +9,8 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import javax.inject.Inject
 
 @HiltViewModel
@@ -46,16 +48,25 @@ class CategoryDetailViewModel @Inject constructor(
             result.onSuccess { loadedMovies ->
                 _movies.value = loadedMovies
                 
-                // Fetch details for loaded movies lazily
-                loadedMovies.forEach { movie ->
+                // Keep the local Room results visible immediately. Enrich only the
+                // first 15 cards in the background and cap concurrency so TMDB work
+                // cannot overwhelm image requests for the visible grid.
+                val detailsSemaphore = Semaphore(3)
+                loadedMovies.take(15).forEach { movie ->
                     launch {
-                        repository.getMovieDetails(movie).onSuccess { detailedMovie ->
-                            if (detailedMovie.poster != null) {
-                                val currentList = _movies.value.toMutableList()
-                                val index = currentList.indexOfFirst { it.url == movie.url }
-                                if (index != -1) {
-                                    currentList[index] = detailedMovie
-                                    _movies.value = currentList
+                        detailsSemaphore.withPermit {
+                            repository.getMovieDetails(movie).onSuccess { detailedMovie ->
+                                if (
+                                    detailedMovie.poster != null ||
+                                    detailedMovie.backdrop != null ||
+                                    detailedMovie.titleLogo != null
+                                ) {
+                                    val currentList = _movies.value.toMutableList()
+                                    val index = currentList.indexOfFirst { it.url == movie.url }
+                                    if (index != -1) {
+                                        currentList[index] = detailedMovie
+                                        _movies.value = currentList
+                                    }
                                 }
                             }
                         }
