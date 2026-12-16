@@ -15,6 +15,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
 import java.io.RandomAccessFile
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import android.os.Environment
 
@@ -26,7 +27,7 @@ class DownloadService : Service() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val client = OkHttpClient()
-    private val activeDownloads = mutableMapOf<Long, Job>()
+    private val activeDownloads = ConcurrentHashMap<Long, Job>()
 
     companion object {
         const val ACTION_START = "ACTION_START"
@@ -78,7 +79,7 @@ class DownloadService : Service() {
     private fun startDownload(id: Long, url: String, title: String, poster: String?, isResume: Boolean = false) {
         if (activeDownloads.containsKey(id)) return // Already downloading
         
-        val job = serviceScope.launch {
+        val job = serviceScope.launch(start = CoroutineStart.LAZY) {
             try {
                 // Initial DB Update
                 var entity = localDownloadDao.getDownloadById(id)
@@ -104,7 +105,11 @@ class DownloadService : Service() {
                 
                 // Filename safe
                 val safeTitle = title.replace("""[\\/:*?"<>|]""".toRegex(), "_")
-                val file = File(appDir, "$safeTitle.mp4")
+                val file = File(appDir, "$safeTitle-$id.mp4")
+                val legacyFile = File(appDir, "$safeTitle.mp4")
+                if (isResume && !file.exists() && legacyFile.exists()) {
+                    legacyFile.renameTo(file)
+                }
 
                 var downloadedBytes = 0L
                 if (isResume && file.exists()) {
@@ -119,8 +124,18 @@ class DownloadService : Service() {
                 }
                 
                 val response = client.newCall(requestBuilder.build()).execute()
-                if (!response.isSuccessful) throw Exception("Failed to connect")
-                
+                if (!response.isSuccessful) {
+                    response.close()
+                    throw Exception("Failed to connect")
+                }
+
+                // A server may ignore Range and return the complete file (HTTP 200).
+                // Never append that full response to a partial file.
+                if (downloadedBytes > 0 && response.code != 206) {
+                    downloadedBytes = 0L
+                    file.setLength(0L)
+                }
+
                 val contentType = response.header("Content-Type")
                 if (contentType?.contains("text/html") == true) {
                     throw Exception("HTML page detected (possible captive portal or unreachable server)")
@@ -213,6 +228,7 @@ class DownloadService : Service() {
             }
         }
         activeDownloads[id] = job
+        job.start()
     }
 
     private fun pauseDownload(id: Long) {
@@ -238,8 +254,10 @@ class DownloadService : Service() {
                 val downloadDir = getExternalFilesDir(Environment.DIRECTORY_MOVIES)
                 val appDir = File(downloadDir, "PotFlix")
                 val safeTitle = entity.title.replace("""[\\/:*?"<>|]""".toRegex(), "_")
-                val file = File(appDir, "$safeTitle.mp4")
+                val file = File(appDir, "$safeTitle-$id.mp4")
+                val legacyFile = File(appDir, "$safeTitle.mp4")
                 if (file.exists()) file.delete()
+                if (legacyFile.exists()) legacyFile.delete()
             }
             checkStopSelf()
         }
