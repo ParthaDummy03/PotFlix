@@ -28,7 +28,7 @@ class DownloadService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val client = OkHttpClient()
     private val activeDownloads = ConcurrentHashMap<Long, Job>()
-    private val recovery = serviceScope.async { localDownloadDao.pauseInterruptedDownloads(STATUS_RUNNING, STATUS_PAUSED) }
+    private lateinit var recovery: Deferred<Unit>
 
     companion object {
         const val ACTION_START = "ACTION_START"
@@ -54,6 +54,7 @@ class DownloadService : Service() {
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
+        recovery = serviceScope.async { localDownloadDao.pauseInterruptedDownloads(STATUS_RUNNING, STATUS_PAUSED) }
         startForeground(NOTIFICATION_ID, createNotification("Starting Download Service...", 0, 100))
     }
 
