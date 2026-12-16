@@ -28,6 +28,7 @@ class DownloadService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val client = OkHttpClient()
     private val activeDownloads = ConcurrentHashMap<Long, Job>()
+    private val activeCalls = ConcurrentHashMap<Long, okhttp3.Call>()
     private lateinit var recovery: Deferred<Unit>
 
     companion object {
@@ -132,7 +133,8 @@ class DownloadService : Service() {
                 }
                 
                 val call = client.newCall(requestBuilder.build())
-                currentCoroutineContext().job.invokeOnCompletion { call.cancel() }
+                activeCalls[id] = call
+                if (!currentCoroutineContext().isActive) call.cancel()
                 val response = call.execute()
                 if (response.code == 416 && downloadedBytes > 0L) {
                     val totalFromRange = Regex("""bytes \*/(\d+)""")
@@ -259,6 +261,7 @@ class DownloadService : Service() {
                 }
             } finally {
                 activeDownloads.remove(id)
+                activeCalls.remove(id)
                 // Pause/cancel cleanup runs after join(); do not destroy the service
                 // before that cleanup has persisted the final download state.
                 if (isActive) checkStopSelf()
@@ -270,6 +273,7 @@ class DownloadService : Service() {
 
     private fun pauseDownload(id: Long) {
         val job = activeDownloads[id]
+        activeCalls[id]?.cancel()
         job?.cancel()
         serviceScope.launch {
             job?.join()
@@ -283,6 +287,7 @@ class DownloadService : Service() {
 
     private fun cancelDownload(id: Long) {
         val job = activeDownloads[id]
+        activeCalls[id]?.cancel()
         job?.cancel()
         serviceScope.launch {
             job?.join()
