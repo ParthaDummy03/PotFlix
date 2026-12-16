@@ -232,9 +232,10 @@ class DownloadService : Service() {
     }
 
     private fun pauseDownload(id: Long) {
-        activeDownloads[id]?.cancel()
-        activeDownloads.remove(id)
+        val job = activeDownloads[id]
+        job?.cancel()
         serviceScope.launch {
+            job?.join()
             val entity = localDownloadDao.getDownloadById(id)
             if (entity != null) {
                 localDownloadDao.update(entity.copy(status = STATUS_PAUSED, speedBytesPerSecond = 0, etaSeconds = 0))
@@ -244,9 +245,10 @@ class DownloadService : Service() {
     }
 
     private fun cancelDownload(id: Long) {
-        activeDownloads[id]?.cancel()
-        activeDownloads.remove(id)
+        val job = activeDownloads[id]
+        job?.cancel()
         serviceScope.launch {
+            job?.join()
             val entity = localDownloadDao.getDownloadById(id)
             if (entity != null) {
                 localDownloadDao.deleteById(id)
