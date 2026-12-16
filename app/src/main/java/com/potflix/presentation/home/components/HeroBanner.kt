@@ -42,7 +42,7 @@ fun HeroBanner(
     ) {
         // Backdrop Image
         AsyncImage(
-            model = movie.poster ?: movie.backdrop ?: "https://via.placeholder.com/1280x720?text=${movie.title}",
+            model = movie.backdrop ?: movie.poster ?: "https://via.placeholder.com/1280x720?text=${movie.title}",
             contentDescription = movie.title,
             modifier = Modifier.fillMaxSize(),
             contentScale = ContentScale.Crop
