@@ -61,8 +61,11 @@ class DownloadService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent == null) {
-            stopForeground(true)
-            stopSelf(startId)
+            serviceScope.launch {
+                recovery.await()
+                stopForeground(true)
+                stopSelf(startId)
+            }
             return START_NOT_STICKY
         }
         intent.let {
