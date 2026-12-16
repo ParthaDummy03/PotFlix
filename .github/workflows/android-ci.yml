@@ -77,3 +77,11 @@ jobs:
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 7
+
+      - name: Upload Room schema snapshot
+        uses: actions/upload-artifact@v4
+        with:
+          name: poushe-room-schema
+          path: app/schemas/12.json
+          if-no-files-found: error
+          retention-days: 7
