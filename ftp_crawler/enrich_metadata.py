@@ -4,9 +4,10 @@ import urllib.parse
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import time
 import sys
+import os
 import threading
 
-API_KEY = "cdb4d6683a4de1f186e7da86dccdd7f1"
+API_KEY = os.environ.get('TMDB_API_KEY')
 BASE_URL = "https://api.themoviedb.org/3"
 
 # Global genre map
@@ -14,6 +15,8 @@ genre_map = {}
 
 def load_genres():
     global genre_map
+    if not API_KEY:
+        raise RuntimeError("Set the TMDB_API_KEY environment variable before running this script.")
     url = f"{BASE_URL}/genre/movie/list?api_key={API_KEY}&language=en-US"
     try:
         req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
@@ -27,6 +30,8 @@ def load_genres():
 
 def search_tmdb(title, year, category="Movie"):
     # Prepare query
+    if not API_KEY:
+        raise RuntimeError("Set the TMDB_API_KEY environment variable before running this script.")
     query = urllib.parse.quote(title)
     url = f"{BASE_URL}/search/movie?api_key={API_KEY}&query={query}"
     if year:
