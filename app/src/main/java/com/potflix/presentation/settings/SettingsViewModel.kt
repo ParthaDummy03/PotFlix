@@ -374,7 +374,16 @@ class SettingsViewModel @Inject constructor(
                 android.util.Log.w("SettingsViewModel", "GitHub Releases check failed, trying update.json fallback: ${e.message}")
             }
 
-            // 2. Fallback to update.json (checking android branch then main)
+            // A successful Releases response is authoritative. Do not read a
+            // branch manifest that may be published before its APK is released.
+            if (successfulCheck) {
+                withContext(Dispatchers.Main) {
+                    _toastMessage.value = "You are on the latest version! (v${com.potflix.BuildConfig.VERSION_NAME})"
+                }
+                return@launch
+            }
+
+            // 2. Fallback to update.json only when the Releases check failed.
             val updateUrls = listOf(
                 "https://raw.githubusercontent.com/ParthaDummy03/Poushe/Poushe/update.json"
             )
