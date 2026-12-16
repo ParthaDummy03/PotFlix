@@ -28,9 +28,11 @@ class AListScraper(
 
         val cleanBase = baseUrl.replace(Regex("/d/?$"), "/").trimEnd('/')
         val cleanPath = if (path.startsWith("/d/")) path.substring(2) else path
-        val encodedPath = cleanPath.split("/").joinToString("/") {
-            URLEncoder.encode(it, StandardCharsets.UTF_8.name()).replace("+", "%20")
-        }
+        val encodedPath = cleanPath.split("/")
+            .filter { it.isNotEmpty() }
+            .joinToString("/") {
+                URLEncoder.encode(it, StandardCharsets.UTF_8.name()).replace("+", "%20")
+            }
 
         val entries = mutableListOf<ScrapedEntry>()
         val pageSize = 1000
@@ -74,7 +76,8 @@ class AListScraper(
                 val name = item.optString("name").takeIf { it.isNotBlank() } ?: continue
                 val isDir = item.optBoolean("is_dir", false)
                 val encodedName = URLEncoder.encode(name, StandardCharsets.UTF_8.name()).replace("+", "%20")
-                val itemUrl = "${baseUrl.trimEnd('/')}$encodedPath/$encodedName"
+                val pathPrefix = encodedPath.takeIf { it.isNotEmpty() }?.let { "$it/" } ?: ""
+                val itemUrl = "${baseUrl.trimEnd('/')}/$pathPrefix$encodedName"
                 entries.add(PotFlixScraper.parseMovieName(name, itemUrl, isDir))
             }
 
