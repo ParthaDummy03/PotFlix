@@ -5,6 +5,7 @@ import urllib.parse
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import threading
 import glob
+import os
 import sys
 
 API_KEY = os.environ.get('TMDB_API_KEY')
