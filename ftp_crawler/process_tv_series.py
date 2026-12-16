@@ -27,8 +27,6 @@ def load_genres():
 def search_tmdb_tv(title, year):
     if not API_KEY:
         raise RuntimeError("Set the TMDB_API_KEY environment variable before running this script.")
-    if not API_KEY:
-        raise RuntimeError("Set the TMDB_API_KEY environment variable before running this script.")
     query = urllib.parse.quote(title)
     url = f"{BASE_URL}/search/tv?api_key={API_KEY}&query={query}"
     if year:
