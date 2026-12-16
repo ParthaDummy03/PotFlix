@@ -10,57 +10,54 @@ from typing import List, Dict
 if sys.stdout.encoding.lower() != 'utf-8':
     sys.stdout.reconfigure(encoding='utf-8')
 
-TMDB_API_KEY = "cdb4d6683a4de1f186e7da86dccdd7f1"
+TMDB_API_KEY = os.environ.get('TMDB_API_KEY')
 ALIST_URL = "https://cdn.nagordola.com.bd/api/fs/list"
 BASE_URL = "https://cdn.nagordola.com.bd"
 
 def fetch_dir(path: str) -> List[Dict]:
-    req = urllib.request.Request(ALIST_URL, method='POST')
-    req.add_header('Content-Type', 'application/json')
-    
     clean_path = path[2:] if path.startswith("/d/") else path
-    
     entries = []
     page = 1
-    has_more = True
+    page_size = 1000
+
+    while True:
+        data = json.dumps({'path': clean_path, 'password': '', 'page': page, 'per_page': page_size}).encode('utf-8')
+        req = urllib.request.Request(ALIST_URL, data=data, method='POST')
+        req.add_header('Content-Type', 'application/json')
     
-    while has_more and page <= 10:
-        data = json.dumps({'path': clean_path, 'password': '', 'page': page, 'per_page': 1000}).encode('utf-8')
         try:
-            with urllib.request.urlopen(req, data=data, timeout=10) as response:
-                res = json.loads(response.read().decode())
-                
-                if 'data' in res and res['data'] and 'content' in res['data']:
-                    content = res['data']['content']
-                    if content is None or len(content) == 0:
-                        has_more = False
-                    else:
-                        for item in content:
-                            name = item['name']
-                            is_dir = item['is_dir']
-                            
-                            # Construct full URL safely
-                            parts = [urllib.parse.quote(p) for p in clean_path.strip('/').split('/') if p]
-                            encoded_path = '/' + '/'.join(parts) if parts else ''
-                            encoded_name = urllib.parse.quote(name)
-                            item_url = f"{BASE_URL}{encoded_path}/{encoded_name}"
-                            
-                            entries.append({
-                                'name': name,
-                                'is_dir': is_dir,
-                                'url': item_url,
-                                'size': item.get('size', 0)
-                            })
-                        page += 1
-                else:
-                    has_more = False
+            with urllib.request.urlopen(req, timeout=10) as response:
+                if response.status != 200:
+                    raise RuntimeError(f"AList HTTP {response.status} for {path}")
+                res = json.loads(response.read().decode('utf-8'))
+            if res.get('code') != 200:
+                raise RuntimeError(f"AList API error {res.get('code')} for {path}")
+            data_obj = res.get('data') or {}
+            content = data_obj.get('content')
+            if content is None:
+                return entries
+            for item in content:
+                name = item['name']
+                is_dir = item['is_dir']
+                parts = [urllib.parse.quote(p, safe='') for p in clean_path.strip('/').split('/') if p]
+                encoded_path = '/' + '/'.join(parts) if parts else ''
+                encoded_name = urllib.parse.quote(name, safe='')
+                item_url = f"{BASE_URL}{encoded_path}/{encoded_name}"
+                entries.append({
+                    'name': name,
+                    'is_dir': is_dir,
+                    'url': item_url,
+                    'size': item.get('size', 0)
+                })
+            if len(content) < page_size:
+                return entries
+            page += 1
         except Exception as e:
-            print(f'Error fetching {path}: {e}')
-            has_more = False
-            
-    return entries
+            raise RuntimeError(f"Failed to fetch AList directory {path} on page {page}") from e
 
 def search_tmdb(title: str, year: str, is_tv: bool) -> Dict:
+    if not TMDB_API_KEY:
+        raise RuntimeError("Set the TMDB_API_KEY environment variable before running this crawler.")
     search_type = 'tv' if is_tv else 'movie'
     query = urllib.parse.quote(title)
     url = f"https://api.themoviedb.org/3/search/{search_type}?api_key={TMDB_API_KEY}&query={query}"
