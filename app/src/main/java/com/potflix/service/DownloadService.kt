@@ -263,8 +263,8 @@ class DownloadService : Service() {
                     }
                 }
             } finally {
-                activeDownloads.remove(id)
                 activeCalls.remove(id)
+                activeDownloads.remove(id)
                 // Pause/cancel cleanup runs after join(); do not destroy the service
                 // before that cleanup has persisted the final download state.
                 if (isActive) checkStopSelf()
