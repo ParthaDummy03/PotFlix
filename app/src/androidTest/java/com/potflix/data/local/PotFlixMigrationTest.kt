@@ -154,4 +154,49 @@ class PotFlixMigrationTest {
             context.deleteDatabase(databaseName)
         }
     }
+
+    @Test
+    fun noOpMigrationsFromVersions10And11ValidateTheCurrentSchema() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+
+        for (fromVersion in listOf(10, 11)) {
+            val databaseName = "migration-test-v$fromVersion-${System.currentTimeMillis()}.db"
+            context.deleteDatabase(databaseName)
+
+            val current = Room.databaseBuilder(
+                context,
+                PotFlixDatabase::class.java,
+                databaseName
+            ).build()
+            current.openHelper.writableDatabase
+            current.close()
+
+            val file = context.getDatabasePath(databaseName)
+            SQLiteDatabase.openDatabase(
+                file.path,
+                null,
+                SQLiteDatabase.OPEN_READWRITE
+            ).use { it.version = fromVersion }
+
+            val migrated = Room.databaseBuilder(
+                context,
+                PotFlixDatabase::class.java,
+                databaseName
+            ).addMigrations(
+                PotFlixMigrations.MIGRATION_10_12,
+                PotFlixMigrations.MIGRATION_11_12
+            ).build()
+
+            try {
+                val db = migrated.openHelper.writableDatabase
+                db.query("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table'").use {
+                    it.moveToFirst()
+                    assertEquals(true, it.getInt(0) > 0)
+                }
+            } finally {
+                migrated.close()
+                context.deleteDatabase(databaseName)
+            }
+        }
+    }
 }
