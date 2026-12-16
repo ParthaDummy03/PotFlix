@@ -3,6 +3,7 @@ package com.potflix.di
 import android.app.Application
 import androidx.room.Room
 import com.potflix.data.local.PotFlixDatabase
+import com.potflix.data.local.PotFlixMigrations
 import com.potflix.data.local.dao.LocalMovieDao
 import dagger.Module
 import dagger.Provides
@@ -22,7 +23,11 @@ object DatabaseModule {
             PotFlixDatabase::class.java,
             PotFlixDatabase.DATABASE_NAME
         )
-            .fallbackToDestructiveMigration()
+            .addMigrations(
+                PotFlixMigrations.MIGRATION_5_10,
+                PotFlixMigrations.MIGRATION_10_12,
+                PotFlixMigrations.MIGRATION_11_12
+            )
             .build()
     }
 
