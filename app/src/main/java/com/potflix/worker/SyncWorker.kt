@@ -80,25 +80,31 @@ class SyncWorker @AssistedInject constructor(
                 return@withLock it
             }
             val backoffMs = longArrayOf(0L, 700L, 2000L)
+            var lastFailure: Exception? = null
             for (index in backoffMs.indices) {
                 if (backoffMs[index] > 0L) kotlinx.coroutines.delay(backoffMs[index])
                 val startedAt = System.nanoTime()
-                val entries = tvHostGate(url).withPermit {
-                    directorySemaphore.withPermit { scraper.scrapeDirectory(url) }
-                }
-                val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000L
-                if (entries.isNotEmpty()) {
+                try {
+                    val entries = tvHostGate(url).withPermit {
+                        directorySemaphore.withPermit { scraper.scrapeDirectory(url) }
+                    }
+                    val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000L
+                    // An empty directory is a valid response; cache it, but never cache a failed request.
                     tvDirectoryCache[cacheKey] = entries
                     if (index > 0) {
                         Log.i("SyncWorker", "TV_DIR_RECOVERED source=$sourceKey attempt=${index + 1} entries=${entries.size} elapsedMs=$elapsedMs url=$url")
                     }
                     return@withLock entries
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    lastFailure = e
+                    val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000L
+                    Log.w("SyncWorker", "TV_DIR_RETRY source=$sourceKey attempt=${index + 1}/${backoffMs.size} elapsedMs=$elapsedMs url=$url", e)
                 }
-                Log.w("SyncWorker", "TV_DIR_RETRY source=$sourceKey attempt=${index + 1}/${backoffMs.size} elapsedMs=$elapsedMs url=$url")
             }
-            Log.e("SyncWorker", "TV_DIR_FAILED source=$sourceKey attempts=${backoffMs.size} url=$url")
-            tvDirectoryCache[cacheKey] = emptyList()
-            emptyList()
+            Log.e("SyncWorker", "TV_DIR_FAILED source=$sourceKey attempts=${backoffMs.size} url=$url", lastFailure)
+            throw lastFailure ?: IllegalStateException("TV directory scan failed: $url")
         }
     }
 
@@ -128,8 +134,11 @@ class SyncWorker @AssistedInject constructor(
                 
                 // Ignore the old single-server pre-crawled shortcut: every sync must merge all configured mirrors.
 
-                // Always build the catalog from every configured content source.
-                syncAllConfiguredSources()
+                // Keep the WorkManager run incomplete when any TV root still has pending work.
+                if (!syncAllConfiguredSources()) {
+                    setProgress(workDataOf("progress_msg" to "TV scan incomplete; retry scheduled", "progress_pct" to 99f))
+                    return@withContext Result.retry()
+                }
 
             }
 
@@ -152,7 +161,7 @@ class SyncWorker @AssistedInject constructor(
         }
     }
 
-    private suspend fun syncAllConfiguredSources() {
+    private suspend fun syncAllConfiguredSources(): Boolean {
         data class SourceRoot(
             val label: String,
             val url: String,
@@ -228,6 +237,7 @@ class SyncWorker @AssistedInject constructor(
         val scraper = PotFlixScraper
         val total = movieRoots.size + tvRoots.size
         val completed = java.util.concurrent.atomic.AtomicInteger(0)
+        val tvScansComplete = java.util.concurrent.atomic.AtomicBoolean(true)
         val semaphore = Semaphore(6)
 
         coroutineScope {
@@ -256,6 +266,7 @@ class SyncWorker @AssistedInject constructor(
                             val elapsedMs = (System.nanoTime() - sourceStartedAt) / 1_000_000L
                             val directories = (sourceDirectoryCounts[root.label]?.get() ?: 0) - directoriesBefore
                             val movies = (sourceMovieCounts[root.label]?.get() ?: 0) - moviesBefore
+                            if (root.tv && scanResult != true) tvScansComplete.set(false)
                             when (scanResult) {
                                 null -> Log.w("SyncWorker", "SOURCE_TIMEOUT label=${root.label} elapsedMs=$elapsedMs timeoutMs=$timeoutMs directories=$directories indexedMovies=$movies")
                                 false -> Log.i("SyncWorker", "SOURCE_PAUSED label=${root.label} elapsedMs=$elapsedMs directories=$directories indexedMovies=$movies reason=CHECKPOINT_PENDING")
@@ -264,6 +275,7 @@ class SyncWorker @AssistedInject constructor(
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
+                            if (root.tv) tvScansComplete.set(false)
                             val elapsedMs = (System.nanoTime() - sourceStartedAt) / 1_000_000L
                             Log.w("SyncWorker", "SOURCE_FAILED label=${root.label} elapsedMs=$elapsedMs reason=${e.javaClass.simpleName}: ${e.message}", e)
                         } finally {
@@ -274,6 +286,7 @@ class SyncWorker @AssistedInject constructor(
                 }
             }.awaitAll()
         }
+        return tvScansComplete.get()
     }
 
     private suspend fun crawlMovieSource(
