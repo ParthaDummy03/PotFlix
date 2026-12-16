@@ -28,6 +28,7 @@ class DownloadService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val client = OkHttpClient()
     private val activeDownloads = ConcurrentHashMap<Long, Job>()
+    private val recovery = serviceScope.async { localDownloadDao.pauseInterruptedDownloads(STATUS_RUNNING, STATUS_PAUSED) }
 
     companion object {
         const val ACTION_START = "ACTION_START"
@@ -57,7 +58,12 @@ class DownloadService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        intent?.let {
+        if (intent == null) {
+            stopForeground(true)
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
+        intent.let {
             val action = it.action
             val id = it.getLongExtra(EXTRA_ID, -1)
             val url = it.getStringExtra(EXTRA_URL)
@@ -73,7 +79,7 @@ class DownloadService : Service() {
                 }
             }
         }
-        return START_STICKY
+        return START_NOT_STICKY
     }
 
     private fun startDownload(id: Long, url: String, title: String, poster: String?, isResume: Boolean = false) {
@@ -81,6 +87,7 @@ class DownloadService : Service() {
         
         val job = serviceScope.launch(start = CoroutineStart.LAZY) {
             try {
+                recovery.await()
                 // Initial DB Update
                 var entity = localDownloadDao.getDownloadById(id)
                 if (entity == null) {
@@ -123,7 +130,34 @@ class DownloadService : Service() {
                     requestBuilder.addHeader("Range", "bytes=$downloadedBytes-")
                 }
                 
-                val response = client.newCall(requestBuilder.build()).execute()
+                val call = client.newCall(requestBuilder.build())
+                currentCoroutineContext().job.invokeOnCompletion { call.cancel() }
+                val response = call.execute()
+                if (response.code == 416 && downloadedBytes > 0L) {
+                    val totalFromRange = Regex("""bytes \\*/(\\d+)""")
+                        .find(response.header("Content-Range").orEmpty())
+                        ?.groupValues?.get(1)?.toLongOrNull()
+                    response.close()
+                    if (totalFromRange != null && file.isFile && file.length() == totalFromRange) {
+                        val completed = localDownloadDao.getDownloadById(id)
+                        if (completed != null) {
+                            localDownloadDao.update(
+                                completed.copy(
+                                    progress = 100,
+                                    totalBytes = totalFromRange,
+                                    bytesDownloaded = totalFromRange,
+                                    speedBytesPerSecond = 0,
+                                    etaSeconds = 0,
+                                    status = STATUS_SUCCESSFUL,
+                                    localUri = file.absolutePath
+                                )
+                            )
+                        }
+                        updateNotification("$title Downloaded", 100, 100)
+                        return@launch
+                    }
+                    throw Exception("Server rejected resume range; local file is incomplete")
+                }
                 if (!response.isSuccessful) {
                     response.close()
                     throw Exception("Failed to connect")
@@ -209,7 +243,7 @@ class DownloadService : Service() {
                 }
 
             } catch (e: Exception) {
-                if (e is CancellationException) {
+                if (e is CancellationException || !currentCoroutineContext().isActive) {
                     // Paused or Cancelled
                 } else {
                     // Failed
@@ -261,7 +295,11 @@ class DownloadService : Service() {
                 val file = File(appDir, "$safeTitle-$id.mp4")
                 val legacyFile = File(appDir, "$safeTitle.mp4")
                 if (file.exists()) file.delete()
-                if (legacyFile.exists()) legacyFile.delete()
+                // A legacy filename may belong to a different completed download
+                // with the same title. Delete it only when this row owns that path.
+                if (entity.localUri == legacyFile.absolutePath && legacyFile.exists()) {
+                    legacyFile.delete()
+                }
             }
             checkStopSelf()
         }
