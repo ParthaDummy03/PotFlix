@@ -130,7 +130,7 @@ class HomeViewModel @Inject constructor(
                     top10.forEach { movie ->
                         launch {
                             repository.getMovieDetails(movie).onSuccess { detailedMovie ->
-                                if (detailedMovie.poster != null) {
+                                if (detailedMovie.poster != null || detailedMovie.backdrop != null || detailedMovie.titleLogo != null) {
                                     val currentList = _trendingMovies.value.toMutableList()
                                     val index = currentList.indexOfFirst { it.url == movie.url }
                                     if (index != -1) {
@@ -174,13 +174,13 @@ class HomeViewModel @Inject constructor(
                 _categories.value = dynamicCategories
                 _categoryMovies.value = dynamicCategoryMovies
 
-                // Enrich only the first few visible cards per row. Fetching TMDB data
-                // for every item in every category created hundreds of concurrent requests.
+                // Restore TMDB enrichment for all 15 displayed cards in each row, as in the
+                // previously working behavior. Keep category database reads bounded.
                 dynamicCategories.forEach { category ->
-                    dynamicCategoryMovies[category.id].orEmpty().take(3).forEach { movie ->
+                    dynamicCategoryMovies[category.id].orEmpty().take(15).forEach { movie ->
                         launch {
                             repository.getMovieDetails(movie).onSuccess { detailedMovie ->
-                                if (detailedMovie.poster != null) {
+                                if (detailedMovie.poster != null || detailedMovie.backdrop != null || detailedMovie.titleLogo != null) {
                                     val currentMap = _categoryMovies.value.toMutableMap()
                                     val currentList = currentMap[category.id]?.toMutableList()
                                         ?: return@launch
