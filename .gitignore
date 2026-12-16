@@ -27,3 +27,9 @@ ftp_crawler/backups/
 *.apk
 app/release/
 potflix_windows_ref/
+
+# Generated crawler/runtime data
+__pycache__/
+*.py[cod]
+ftp_crawler/movies.db
+firebase_cache.json
