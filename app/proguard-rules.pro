@@ -43,3 +43,5 @@
 # Keep LibVLC JNI Interfaces
 -keep class org.videolan.libvlc.** { *; }
 -keep class org.videolan.libvlc.interfaces.** { *; }
+# AppUpdate is deserialized from update.json by Gson in release builds.
+-keep class com.potflix.presentation.settings.AppUpdate { *; }
