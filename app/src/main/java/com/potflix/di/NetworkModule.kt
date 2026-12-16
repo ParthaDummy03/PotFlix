@@ -10,6 +10,7 @@ import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+import javax.inject.Named
 import javax.inject.Singleton
 
 @Module
@@ -18,22 +19,9 @@ object NetworkModule {
 
     @Provides
     @Singleton
-    fun provideOkHttpClient(): OkHttpClient {
+    @Named("plain")
+    fun providePlainOkHttpClient(): OkHttpClient {
         return OkHttpClient.Builder()
-            .addInterceptor { chain ->
-                val original = chain.request()
-                val apiKey = com.potflix.BuildConfig.TMDB_API_KEY.trim()
-                if (apiKey.isBlank()) {
-                    throw IOException("TMDB_API_KEY is missing. Add TMDB_API_KEY to local.properties or configure the GitHub Actions secret.")
-                }
-                val originalHttpUrl = original.url
-                val url = originalHttpUrl.newBuilder()
-                    .setQueryParameter("api_key", apiKey)
-                    .build()
-                val requestBuilder = original.newBuilder().url(url)
-                chain.proceed(requestBuilder.build())
-            }
-            // Keep request URLs out of logs because they contain the TMDB API key.
             .addInterceptor(HttpLoggingInterceptor().apply {
                 level = HttpLoggingInterceptor.Level.NONE
             })
@@ -44,7 +32,31 @@ object NetworkModule {
 
     @Provides
     @Singleton
-    fun provideRetrofit(okHttpClient: OkHttpClient): Retrofit {
+    @Named("tmdb")
+    fun provideTmdbOkHttpClient(
+        @Named("plain") plainClient: OkHttpClient
+    ): OkHttpClient {
+        return plainClient.newBuilder()
+            .addInterceptor { chain ->
+                val original = chain.request()
+                if (!original.url.host.equals("api.themoviedb.org", ignoreCase = true)) {
+                    throw IOException("TMDB client only accepts api.themoviedb.org requests.")
+                }
+                val apiKey = com.potflix.BuildConfig.TMDB_API_KEY.trim()
+                if (apiKey.isBlank()) {
+                    throw IOException("TMDB_API_KEY is missing. Add TMDB_API_KEY to local.properties or configure the GitHub Actions secret.")
+                }
+                val url = original.url.newBuilder()
+                    .setQueryParameter("api_key", apiKey)
+                    .build()
+                chain.proceed(original.newBuilder().url(url).build())
+            }
+            .build()
+    }
+
+    @Provides
+    @Singleton
+    fun provideRetrofit(@Named("tmdb") okHttpClient: OkHttpClient): Retrofit {
         return Retrofit.Builder()
             .baseUrl("https://api.themoviedb.org/")
             .client(okHttpClient)
@@ -72,7 +84,9 @@ object NetworkModule {
 
     @Provides
     @Singleton
-    fun provideAListScraper(okHttpClient: OkHttpClient): com.potflix.data.remote.AListScraper {
+    fun provideAListScraper(
+        @Named("plain") okHttpClient: OkHttpClient
+    ): com.potflix.data.remote.AListScraper {
         return com.potflix.data.remote.AListScraper(okHttpClient, "https://cdn.nagordola.com.bd/")
     }
 }
