@@ -6,7 +6,9 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
 import com.potflix.data.local.entity.LocalMovieEntity
 import com.potflix.domain.model.Movie
+import java.security.MessageDigest
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -53,10 +55,10 @@ class FirebaseSyncManager @Inject constructor() {
 
     suspend fun logout() {
         auth.signOut()
-        initAuth() // Fallback to anonymous immediately
+        initAuth()
     }
 
-    val currentUserEmail: kotlinx.coroutines.flow.Flow<String?> = kotlinx.coroutines.flow.callbackFlow {
+    val currentUserEmail: kotlinx.coroutines.flow.Flow<String?> = callbackFlow {
         val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
             val user = firebaseAuth.currentUser
             if (user != null && !user.isAnonymous) {
@@ -71,12 +73,32 @@ class FirebaseSyncManager @Inject constructor() {
 
     private fun getUserId(): String? = auth.currentUser?.uid
 
-    fun syncWatchHistory(history: List<Movie>) {
+    private fun stableDocumentId(url: String): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest(url.toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(it.toInt() and 0xff) }
+    }
+
+    private fun writeItems(collectionName: String, items: List<Pair<String, Map<String, Any?>>>) {
         val uid = getUserId() ?: return
-        
-        // Convert the history to a map
-        val data = history.associate { movie ->
-            movie.url.hashCode().toString() to mapOf(
+        val collection = firestore.collection("users").document(uid)
+            .collection("data").document(collectionName).collection("items")
+
+        // Firestore batches are limited to 500 writes. Keep a safety margin.
+        items.distinctBy { it.first }.chunked(450).forEach { chunk ->
+            val batch = firestore.batch()
+            chunk.forEach { (documentId, data) ->
+                batch.set(collection.document(documentId), data, SetOptions.merge())
+            }
+            batch.commit().addOnFailureListener { e ->
+                Log.e("FirebaseSyncManager", "Failed to sync $collectionName batch", e)
+            }
+        }
+    }
+
+    fun syncWatchHistory(history: List<Movie>) {
+        val items = history.map { movie ->
+            stableDocumentId(movie.url) to mapOf(
                 "title" to movie.title,
                 "url" to movie.url,
                 "poster" to movie.poster,
@@ -86,27 +108,18 @@ class FirebaseSyncManager @Inject constructor() {
                 "isWatched" to movie.isWatched
             )
         }
-        
-        firestore.collection("users").document(uid).collection("data").document("history")
-            .set(data, SetOptions.merge())
-            .addOnFailureListener { e -> Log.e("FirebaseSyncManager", "Failed to sync history", e) }
+        writeItems("history", items)
     }
 
     fun syncWatchlist(watchlist: List<LocalMovieEntity>) {
-        val uid = getUserId() ?: return
-        
-        val data = watchlist.associate { movie ->
-            movie.url.hashCode().toString() to mapOf(
+        val items = watchlist.map { movie ->
+            stableDocumentId(movie.url) to mapOf(
                 "title" to movie.title,
                 "url" to movie.url,
                 "poster" to movie.poster,
                 "timestamp" to movie.timestamp
             )
         }
-        
-        // Overwrite the entire "watchlist" document
-        firestore.collection("users").document(uid).collection("data").document("watchlist")
-            .set(data)
-            .addOnFailureListener { e -> Log.e("FirebaseSyncManager", "Failed to sync watchlist", e) }
+        writeItems("watchlist", items)
     }
 }
