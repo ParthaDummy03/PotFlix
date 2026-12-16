@@ -135,7 +135,7 @@ class DownloadService : Service() {
                 currentCoroutineContext().job.invokeOnCompletion { call.cancel() }
                 val response = call.execute()
                 if (response.code == 416 && downloadedBytes > 0L) {
-                    val totalFromRange = Regex("""bytes \\*/(\\d+)""")
+                    val totalFromRange = Regex("""bytes \*/(\d+)""")
                         .find(response.header("Content-Range").orEmpty())
                         ?.groupValues?.get(1)?.toLongOrNull()
                     response.close()
