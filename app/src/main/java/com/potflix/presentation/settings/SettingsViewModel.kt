@@ -304,6 +304,8 @@ class SettingsViewModel @Inject constructor(
                 .readTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
                 .build()
 
+            var successfulCheck = false
+
             // 1. Try querying GitHub Releases API for the latest published release
             try {
                 val ghUrl = "https://api.github.com/repos/ParthaDummy03/Poushe/releases/latest"
@@ -318,6 +320,7 @@ class SettingsViewModel @Inject constructor(
                     val bodyStr = ghResponse.body?.string()
                     if (!bodyStr.isNullOrBlank()) {
                         val json = com.google.gson.JsonParser.parseString(bodyStr).asJsonObject
+                        successfulCheck = true
                         val tagName = json.get("tag_name")?.asString ?: ""
                         val releaseName = json.get("name")?.asString ?: tagName
                         val releaseBody = json.get("body")?.asString ?: "New version available with improvements and fixes."
@@ -352,7 +355,7 @@ class SettingsViewModel @Inject constructor(
 
                             val update = AppUpdate(
                                 versionCode = parseVersionCode(tagName),
-                                versionName = tagName.replace(Regex("[^0-9.]"), "").ifEmpty { releaseName },
+                                versionName = extractVersionName(tagName).ifEmpty { releaseName },
                                 apkUrl = resolvedApkUrl,
                                 apkUrlArm64 = arm64Url,
                                 apkUrlArmV7 = armV7Url,
@@ -384,6 +387,7 @@ class SettingsViewModel @Inject constructor(
                         val body = response.body?.string()
                         if (!body.isNullOrBlank()) {
                             val update = com.google.gson.Gson().fromJson(body, AppUpdate::class.java)
+                            successfulCheck = true
                             val isNewer = update.versionCode > com.potflix.BuildConfig.VERSION_CODE ||
                                     isNewerVersion(update.versionName, com.potflix.BuildConfig.VERSION_NAME)
                             if (isNewer) {
@@ -400,18 +404,34 @@ class SettingsViewModel @Inject constructor(
             }
 
             withContext(Dispatchers.Main) {
-                _toastMessage.value = "You are on the latest version! (v${com.potflix.BuildConfig.VERSION_NAME})"
+                _toastMessage.value = if (successfulCheck) {
+                    "You are on the latest version! (v${com.potflix.BuildConfig.VERSION_NAME})"
+                } else {
+                    "Unable to check for updates. Please check your internet connection and try again."
+                }
             }
         }
     }
 
+    private fun extractVersionParts(versionStr: String): List<Int> {
+        val match = Regex("^v?(\\d+)\\.(\\d+)\\.(\\d+)").find(versionStr.trim())
+            ?: Regex("(\\d+)\\.(\\d+)\\.(\\d+)").find(versionStr.trim())
+            ?: return emptyList()
+        return (1..3).map { match.groupValues[it].toIntOrNull() ?: 0 }
+    }
+
+    private fun extractVersionName(versionStr: String): String {
+        return Regex("(\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?)")
+            .find(versionStr)?.value.orEmpty()
+    }
+
     private fun isNewerVersion(remoteStr: String, currentStr: String): Boolean {
-        val cleanRemote = remoteStr.replace(Regex("[^0-9.]"), "").split(".").mapNotNull { it.toIntOrNull() }
-        val cleanCurrent = currentStr.replace(Regex("[^0-9.]"), "").split(".").mapNotNull { it.toIntOrNull() }
-        val maxLen = maxOf(cleanRemote.size, cleanCurrent.size)
-        for (i in 0 until maxLen) {
-            val r = cleanRemote.getOrElse(i) { 0 }
-            val c = cleanCurrent.getOrElse(i) { 0 }
+        val remote = extractVersionParts(remoteStr)
+        val current = extractVersionParts(currentStr)
+        if (remote.isEmpty() || current.isEmpty()) return false
+        for (i in 0..2) {
+            val r = remote[i]
+            val c = current[i]
             if (r > c) return true
             if (r < c) return false
         }
@@ -419,12 +439,11 @@ class SettingsViewModel @Inject constructor(
     }
 
     private fun parseVersionCode(versionStr: String): Int {
-        val parts = versionStr.replace(Regex("[^0-9.]"), "").split(".").mapNotNull { it.toIntOrNull() }
-        return when (parts.size) {
-            3 -> parts[0] * 100 + parts[1] * 10 + parts[2]
-            2 -> parts[0] * 100 + parts[1] * 10
-            1 -> parts[0]
-            else -> com.potflix.BuildConfig.VERSION_CODE + 1
+        val parts = extractVersionParts(versionStr)
+        return if (parts.size == 3) {
+            parts[0] * 100 + parts[1] * 10 + parts[2]
+        } else {
+            com.potflix.BuildConfig.VERSION_CODE + 1
         }
     }
     
