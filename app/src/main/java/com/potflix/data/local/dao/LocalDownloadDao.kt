@@ -34,4 +34,7 @@ interface LocalDownloadDao {
 
     @Query("DELETE FROM downloads WHERE downloadId = :id")
     suspend fun deleteById(id: Long)
+
+    @Query("UPDATE downloads SET status = :pausedStatus WHERE status = :runningStatus")
+    suspend fun pauseInterruptedDownloads(runningStatus: Int, pausedStatus: Int)
 }
