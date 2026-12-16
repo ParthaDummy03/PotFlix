@@ -1,5 +1,10 @@
 package com.potflix.data.remote
 
+import java.io.IOException
+import java.net.URL
+import java.net.URLDecoder
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
@@ -14,73 +19,67 @@ class AListScraper(
 ) : DirectoryScraper {
 
     override suspend fun scrapeDirectory(url: String): List<ScrapedEntry> = withContext(Dispatchers.IO) {
+        val javaUrl = URL(url)
+        // URLDecoder treats '+' as a space; protect literal plus signs in URL paths.
+        val path = URLDecoder.decode(
+            (javaUrl.path ?: "/").replace("+", "%2B"),
+            StandardCharsets.UTF_8.name()
+        ).ifEmpty { "/" }
+
+        val cleanBase = baseUrl.replace(Regex("/d/?$"), "/").trimEnd('/')
+        val cleanPath = if (path.startsWith("/d/")) path.substring(2) else path
+        val encodedPath = cleanPath.split("/").joinToString("/") {
+            URLEncoder.encode(it, StandardCharsets.UTF_8.name()).replace("+", "%20")
+        }
+
         val entries = mutableListOf<ScrapedEntry>()
-        try {
-            // Safe URL parsing
-            val javaUrl = java.net.URL(url)
-            val path = java.net.URLDecoder.decode(javaUrl.path, "UTF-8").ifEmpty { "/" }
+        val pageSize = 1000
+        var page = 1
+        while (true) {
+            val jsonBody = JSONObject().apply {
+                put("path", cleanPath)
+                put("password", "")
+                put("page", page)
+                put("per_page", pageSize)
+            }.toString()
 
-            // Ensure baseUrl is clean for API calls (remove /d/ if user added it, as API is at root /api/fs/list)
-            val cleanBase = baseUrl.replace(Regex("/d/?$"), "/").trimEnd('/')
-            
-            // Clean path for AList (remove /d/ from path if it bled in, because AList fs/list doesn't want it)
-            val cleanPath = if (path.startsWith("/d/")) path.substring(2) else path
+            val request = Request.Builder()
+                .url("$cleanBase/api/fs/list")
+                .post(jsonBody.toRequestBody("application/json".toMediaTypeOrNull()))
+                .build()
 
-            var page = 1
-            var hasMore = true
-            while(hasMore && page <= 10) { // Max 10,000 items to avoid infinite loops
-                val jsonBody = JSONObject().apply {
-                    put("path", cleanPath)
-                    put("password", "")
-                    put("page", page)
-                    put("per_page", 1000)
-                }.toString()
-
-                val request = Request.Builder()
-                    .url("$cleanBase/api/fs/list")
-                    .post(jsonBody.toRequestBody("application/json".toMediaTypeOrNull()))
-                    .build()
-
-                val response = client.newCall(request).execute()
-                if (response.isSuccessful) {
-                    val responseBody = response.body?.string()
-                    if (responseBody != null) {
-                        val root = JSONObject(responseBody)
-                        if (root.getInt("code") == 200) {
-                            val data = root.getJSONObject("data")
-                            val contentArray = data.getJSONArray("content")
-                            
-                            if (contentArray.length() == 0) {
-                                hasMore = false
-                            } else {
-                                for (i in 0 until contentArray.length()) {
-                                    val item = contentArray.getJSONObject(i)
-                                    val name = item.getString("name")
-                                    val isDir = item.getBoolean("is_dir")
-
-                                    // Reconstruct the URL carefully to avoid raw spaces
-                                    val encodedPath = cleanPath.split("/").joinToString("/") { java.net.URLEncoder.encode(it, "UTF-8").replace("+", "%20") }
-                                    val encodedName = java.net.URLEncoder.encode(name, "UTF-8").replace("+", "%20")
-                                    
-                                    val itemUrl = "${baseUrl.trimEnd('/')}$encodedPath/$encodedName".replace(Regex("(?<!:)//+"), "/")
-                                    
-                                    val entry = PotFlixScraper.parseMovieName(name, itemUrl, isDir)
-                                    entries.add(entry)
-                                }
-                                page++
-                            }
-                        } else {
-                            hasMore = false
-                        }
-                    } else {
-                        hasMore = false
-                    }
-                } else {
-                    hasMore = false
+            val responseBody = client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    throw IOException("AList returned HTTP ${response.code} for $url")
                 }
+                response.body?.string()
+                    ?: throw IOException("AList returned an empty response body for $url")
             }
-        } catch (e: Exception) {
-            e.printStackTrace()
+
+            val root = try {
+                JSONObject(responseBody)
+            } catch (e: Exception) {
+                throw IOException("AList returned invalid JSON for $url", e)
+            }
+            if (root.optInt("code", -1) != 200) {
+                throw IOException("AList API error code=${root.optInt("code", -1)} for $url")
+            }
+            val data = root.optJSONObject("data")
+                ?: throw IOException("AList response is missing data for $url")
+            val content = data.optJSONArray("content")
+                ?: return@withContext entries
+
+            for (i in 0 until content.length()) {
+                val item = content.optJSONObject(i) ?: continue
+                val name = item.optString("name").takeIf { it.isNotBlank() } ?: continue
+                val isDir = item.optBoolean("is_dir", false)
+                val encodedName = URLEncoder.encode(name, StandardCharsets.UTF_8.name()).replace("+", "%20")
+                val itemUrl = "${baseUrl.trimEnd('/')}$encodedPath/$encodedName"
+                entries.add(PotFlixScraper.parseMovieName(name, itemUrl, isDir))
+            }
+
+            if (content.length() < pageSize) break
+            page++
         }
         entries
     }
